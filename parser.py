@@ -1,30 +1,31 @@
-import psycopg2
-import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+# parser.py
 import re
+import numpy as np
 
 # -------------------------
-# Conexión a la base de datos
-# -------------------------
-conn = psycopg2.connect(
-    host="localhost",
-    port=5432,
-    user="postgres",
-    password="clave",
-    dbname="tfg_rt"
-)
-cur = conn.cursor()
-
-# -------------------------
-# Función para parsear cualquier EWKT (2D o 3D)
+# Parser EWKT
 # -------------------------
 def parse_ewkt(ewkt):
+    """
+    Convierte una geometría EWKT en una lista de tuplas:
+    [(tipo_geom, lista_de_puntos), ...]
+    
+    tipo_geom: 'POINT', 'LINESTRING', 'POLYGON', etc.
+    lista_de_puntos: lista de coordenadas [(x,y,z), ...]
+    """
+    if not ewkt:
+        return []
+
+    # Quitar SRID si existe
     if ewkt.startswith("SRID"):
         ewkt = ewkt.split(";", 1)[1]
+
     ewkt = ewkt.strip()
+
     match = re.match(r"^(\w+)( Z)?\s*\((.+)\)$", ewkt, re.DOTALL)
     if not match:
         raise ValueError(f"EWKT inválido: {ewkt[:30]}")
+
     geom_type = match.group(1).upper()
     coords_text = match.group(3).strip()
 
@@ -37,15 +38,21 @@ def parse_ewkt(ewkt):
             points.append(tuple(nums))
         return points
 
+    # -------------------------
+    # Diferentes tipos de geometría
+    # -------------------------
     if geom_type == "POINT":
         return [("POINT", parse_coords(coords_text))]
+
     elif geom_type == "LINESTRING":
         return [("LINESTRING", parse_coords(coords_text))]
+
     elif geom_type == "POLYGON":
+        # Los anillos del polígono
         rings = re.findall(r"\(([^()]+)\)", coords_text)
         return [("POLYGON", parse_coords(ring)) for ring in rings]
+
     elif geom_type == "MULTIPOINT":
-        # MULTIPOINT ((x y z),(x y z))  o  MULTIPOINT (x y z, x y z)
         if coords_text.startswith("("):
             pts = re.findall(r"\(([^()]+)\)", coords_text)
             points = []
@@ -58,10 +65,13 @@ def parse_ewkt(ewkt):
     elif geom_type == "MULTILINESTRING":
         lines = re.findall(r"\(([^()]+)\)", coords_text)
         return [("LINESTRING", parse_coords(line)) for line in lines]
+
     elif geom_type == "MULTIPOLYGON":
         polys_raw = re.findall(r"\(\(([^()]+)\)\)", coords_text)
         return [("POLYGON", parse_coords(poly)) for poly in polys_raw]
+
     elif geom_type == "GEOMETRYCOLLECTION":
+        # Recursivo para geometrías internas
         inner_geoms = []
         depth = 0
         start = 0
@@ -78,49 +88,21 @@ def parse_ewkt(ewkt):
         for g in inner_geoms:
             results.extend(parse_ewkt(g))
         return results
+
     else:
         raise ValueError(f"Tipo de geometría no soportado: {geom_type}")
 
-# -------------------------
-# Elegir figura por ID
-# -------------------------
-id_figura = int(input("Introduce el ID de la figura: "))
-
-cur.execute("SELECT ST_AsEWKT(geom) FROM figuras WHERE id = %s;", (id_figura,))
-result = cur.fetchone()
-if not result:
-    print(f"No se encontró ninguna figura con ID={id_figura}")
-    conn.close()
-    exit()
-
-geom_ewkt = result[0]
-geoms = parse_ewkt(geom_ewkt)
 
 # -------------------------
-# Visualización 3D
+# Función auxiliar: convertir a numpy
 # -------------------------
-fig = plt.figure()
-ax = fig.add_subplot(projection='3d')
-
-for geom_type, points in geoms:
-    if not points:
-        print(f"Geometría {geom_type} sin puntos, se omite")
-        continue
-
-    x, y, z = zip(*points)
-    if geom_type in ["POINT", "MULTIPOINT"]:
-        ax.scatter(x, y, z, marker='o', s=40, label=geom_type)
-    elif geom_type == "LINESTRING":
-        ax.plot(x, y, z, label=geom_type)
-    elif geom_type == "POLYGON":
-        ax.plot(x, y, z, c='red', linewidth=2, label="POLYGON")
-
-
-ax.set_xlabel("X")
-ax.set_ylabel("Y")
-ax.set_zlabel("Z")
-plt.title(f"Figura ID={id_figura}")
-plt.legend()
-plt.show()
-
-conn.close()
+def ewkt_a_numpy(parsed_geom):
+    """
+    Convierte la salida de parse_ewkt a una lista de arrays de numpy.
+    Cada elemento es (tipo_geom, array_de_puntos)
+    """
+    result = []
+    for geom_type, points in parsed_geom:
+        arr = np.array(points)
+        result.append((geom_type, arr))
+    return result
