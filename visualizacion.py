@@ -1,171 +1,200 @@
 # visualizacion.py
-import pyvista as pv
+
 import numpy as np
-from parser import parse_ewkt, ewkt_a_numpy
-
-def mostrar_figura_optimizada(plotter, ewkts):
-
-    import pyvista as pv
-    from parser import parse_ewkt, ewkt_a_numpy
-
-    meshes = []
-
-    for ewkt in ewkts:
-        parsed = parse_ewkt(ewkt)
-        parsed_np = ewkt_a_numpy(parsed)
-
-        for geom_type, points in parsed_np:
-            if geom_type != "POLYGON":
-                continue
-
-            if len(points) < 3:
-                continue
-
-            faces = [len(points)] + list(range(len(points)))
-            mesh = pv.PolyData(points, faces)
-            meshes.append(mesh)
-
-    if not meshes:
-        return
-
-    #  AQUÍ ESTÁ EL CAMBIO IMPORTANTE
-    figura = pv.merge(meshes)
-    figura.clean(inplace=True)
-
-    plotter.clear()
-    plotter.add_mesh(figura, color="red", opacity=0.6)
-    plotter.render()
+import pyvista as pv
+from PySide6.QtWidgets import QMessageBox, QColorDialog
+from parser import parse_ewkt
 
 
-def mostrar_facetas_y_rayos(filas_geom, rayos=None, mostrar_heatmap=True):
-    """
-    Visualiza las facetas y opcionalmente los rayos.
+class VisualizacionManager:
 
-    filas_geom: lista de EWKT de facetas (str)
-    rayos: lista de tuplas (x, y, z, impacto) o None
-    mostrar_heatmap: si True, dibuja los rayos como mapa de calor
-    """
-    from parser import parse_ewkt, ewkt_a_numpy
+    def __init__(self, main_window):
+        self.main = main_window   # referencia al MainWindow
 
-    # -------------------------
-    # Preparar plotter
-    # -------------------------
-    plotter = pv.Plotter()
+    # ---------------------------------------------------
+    # Ejecutar consulta
+    # ---------------------------------------------------
+    def ejecutar_consulta(self):
 
-    # -------------------------
-    # Dibujar facetas
-    # -------------------------
-    for ewkt in filas_geom:
-        parsed = parse_ewkt(ewkt)
-        parsed_np = ewkt_a_numpy(parsed)
+        consulta = self.main.sql_input.toPlainText().strip()
 
-        for geom_type, points in parsed_np:
-            if geom_type == "POLYGON":
-                faces = [len(points)] + list(range(len(points)))
-                mesh = pv.PolyData(points, faces)
-                plotter.add_mesh(mesh, color='red', opacity=0.5)
+        if not consulta:
+            QMessageBox.warning(self.main, "Consulta vacía", "Escribe una consulta SQL.")
+            return
 
-            elif geom_type == "LINESTRING":
-                if np.all(points[0] == points[-1]):
-                    points = points[:-1]
-                plotter.add_lines(points, color='blue', width=2)
+        try:
+            cur = self.main.conn.cursor()
+            cur.execute(consulta)
+            resultados = cur.fetchall()
+            cur.close()
 
-            elif geom_type == "POINT":
-                plotter.add_points(points, color='green', point_size=10)
+            self.main.plotter_widget.enable_render = False
+            self.main.plotter_widget.add_axes()
 
-    # -------------------------
-    # Dibujar rayos
-    # -------------------------
-    if rayos is not None and len(rayos) > 0:
-        rayos = np.array(rayos)
+            meshes_polygons = []
+            meshes_lines = []
+            meshes_points = []
 
-        if mostrar_heatmap:
-            # Usar mapa de calor basado en impacto
-            cloud = pv.PolyData(rayos[:, :3])
-            cloud["impactos"] = rayos[:, 3]
-            plotter.add_mesh(
-                cloud,
-                scalars="impactos",
-                point_size=12,
-                render_points_as_spheres=True,
-                cmap="hot"
-            )
+            for (geom_ewkt,) in resultados:
+
+                geoms = parse_ewkt(geom_ewkt)
+
+                for geom_type, points in geoms:
+                    if not points:
+                        continue
+
+                    pts = np.array(points)
+
+                    if geom_type == "POLYGON":
+                        if len(pts) < 3:
+                            continue
+                        faces = [len(pts)] + list(range(len(pts)))
+                        mesh = pv.PolyData(pts, faces)
+                        meshes_polygons.append(mesh)
+
+                    elif geom_type == "LINESTRING":
+                        if len(pts) < 2:
+                            continue
+                        mesh = pv.PolyData(pts)
+                        lines = np.empty((len(pts) - 1, 3), dtype=int)
+                        for i in range(len(pts) - 1):
+                            lines[i] = [2, i, i + 1]
+                        mesh.lines = lines.flatten()
+                        meshes_lines.append(mesh)
+
+                    elif geom_type == "POINT":
+                        mesh = pv.PolyData(pts)
+                        meshes_points.append(mesh)
+
+            # POLYGONS
+            if meshes_polygons:
+                figura = pv.merge(meshes_polygons)
+                figura.clean(inplace=True)
+
+                actor = self.main.plotter_widget.add_mesh(
+                    figura, color="red", opacity=0.9
+                )
+
+                self._guardar_capa(consulta, figura, actor, "POLYGON")
+
+            # LINES
+            if meshes_lines:
+                figura = pv.merge(meshes_lines)
+                figura.clean(inplace=True)
+
+                actor = self.main.plotter_widget.add_mesh(
+                    figura, color="blue", line_width=2
+                )
+
+                self._guardar_capa(consulta, figura, actor, "LINESTRING")
+
+            # POINTS
+            if meshes_points:
+                figura = pv.merge(meshes_points)
+                figura.clean(inplace=True)
+
+                actor = self.main.plotter_widget.add_mesh(
+                    figura, color="green", point_size=10
+                )
+
+                self._guardar_capa(consulta, figura, actor, "POINT")
+
+            self.main.plotter_widget.enable_render = True
+            self.main.plotter_widget.render()
+
+        except Exception as e:
+            QMessageBox.critical(self.main, "Error en consulta", str(e))
+
+    # ---------------------------------------------------
+    # Guardar capa
+    # ---------------------------------------------------
+    def _guardar_capa(self, consulta, mesh, actor, tipo):
+
+        capa = {
+            "sql": consulta,
+            "mesh": mesh,
+            "actor": actor,
+            "visible": True,
+            "tipo": tipo
+        }
+
+        self.main.capas.append(capa)
+        self.main.lista_capas.addItem(f"Consulta {len(self.main.capas)}")
+
+    # ---------------------------------------------------
+    # Toggle grid
+    # ---------------------------------------------------
+    def toggle_grid(self):
+
+        if self.main.grid_actor is not None:
+            self.main.grid_on = not self.main.grid_on
+            self.main.grid_actor.SetVisibility(self.main.grid_on)
+
         else:
-            # Dibujar rayos como líneas desde origen hacia punto de impacto
-            for r in rayos:
-                origen = np.array([r[0], r[1], 0])
-                destino = np.array([r[0], r[1], r[2]])
-                plotter.add_lines(np.array([origen, destino]), color="yellow", width=1)
-
-    # -------------------------
-    # Mostrar ejes y rejilla
-    # -------------------------
-    plotter.show_bounds(grid='front', location='outer', all_edges=True,
-                        xtitle='X', ytitle='Y', ztitle='Z')
-
-    
-    
-    
-    # -------------------------
-    # Mostrar ventana
-    # -------------------------
-    plotter.show()
-
-
-def mostrar_facetas_y_rayos_en_plotter(self, filas_geom, rayos, mostrar_heatmap=True):
-    # Borrar rayos anteriores si existieran
-    if hasattr(self, 'ray_actors') and self.ray_actors:
-        for actor in self.ray_actors:
-            actor.SetVisibility(False)
-
-    self.ray_actors = []
-
-    # -------------------------
-    # Dibujar facetas
-    # -------------------------
-    for ewkt in filas_geom:
-        geoms = parse_ewkt(ewkt)
-        for geom_type, points in geoms:
-            if not points:
-                continue
-            points_np = np.array(points)
-
-            if geom_type == "POLYGON":
-                faces = [len(points_np)] + list(range(len(points_np)))
-                mesh = pv.PolyData(points_np, faces)
-                actor = self.plotter_widget.add_mesh(mesh, color='red', opacity=0.5)
-                self.ray_actors.append(actor)
-
-            elif geom_type == "LINESTRING":
-                if np.all(points_np[0] == points_np[-1]):
-                    points_np = points_np[:-1]
-                actor = self.plotter_widget.add_lines(points_np, color='blue', width=2)
-                self.ray_actors.append(actor)
-
-    # -------------------------
-    # Dibujar rayos / mapa de calor
-    # -------------------------
-    if rayos is not None and len(rayos) > 0:
-        rayos_np = np.array(rayos)
-        if mostrar_heatmap:
-            cloud = pv.PolyData(rayos_np[:, :3])
-            cloud["impactos"] = rayos_np[:, 3]
-            actor = self.plotter_widget.add_mesh(
-                cloud,
-                scalars="impactos",
-                point_size=12,
-                render_points_as_spheres=True,
-                cmap="hot"
+            self.main.grid_actor = self.main.plotter_widget.show_bounds(
+                grid='front',
+                location='outer',
+                all_edges=True,
+                xtitle='X',
+                ytitle='Y',
+                ztitle='Z'
             )
-            self.ray_actors.append(actor)
-        else:
-            for r in rayos_np:
-                origen = np.array([r[0], r[1], 0])
-                destino = np.array([r[0], r[1], r[2]])
-                actor = self.plotter_widget.add_lines(np.array([origen, destino]), color="yellow", width=1)
-                self.ray_actors.append(actor)
+            self.main.grid_on = True
 
-    # -------------------------
-    # Renderizar
-    # -------------------------
-    self.plotter_widget.render()
+        self.main.plotter_widget.render()
+
+    # ---------------------------------------------------
+    # Toggle capa
+    # ---------------------------------------------------
+    def toggle_capa(self):
+
+        index = self.main.lista_capas.currentRow()
+        if index < 0:
+            return
+
+        capa = self.main.capas[index]
+        capa["visible"] = not capa["visible"]
+        capa["actor"].SetVisibility(capa["visible"])
+
+        self.main.plotter_widget.render()
+
+    # ---------------------------------------------------
+    # Cambiar color
+    # ---------------------------------------------------
+    def cambiar_color_capa(self):
+
+        index = self.main.lista_capas.currentRow()
+        if index < 0:
+            return
+
+        color = QColorDialog.getColor()
+        if not color.isValid():
+            return
+
+        r = color.red() / 255
+        g = color.green() / 255
+        b = color.blue() / 255
+
+        capa = self.main.capas[index]
+        capa["actor"].GetProperty().SetColor(r, g, b)
+
+        self.main.plotter_widget.render()
+
+    # ---------------------------------------------------
+    # Borrar capa
+    # ---------------------------------------------------
+    def borrar_capa(self):
+
+        index = self.main.lista_capas.currentRow()
+
+        if index < 0:
+            QMessageBox.warning(self.main, "Aviso", "Selecciona una capa para borrar.")
+            return
+
+        capa = self.main.capas[index]
+
+        self.main.plotter_widget.remove_actor(capa["actor"])
+        self.main.capas.pop(index)
+        self.main.lista_capas.takeItem(index)
+
+        self.main.plotter_widget.render()
