@@ -1,4 +1,4 @@
-# visualizacion.py
+
 
 import numpy as np
 import pyvista as pv
@@ -105,17 +105,58 @@ class VisualizacionManager:
         except Exception as e:
             QMessageBox.critical(self.main, "Error en consulta", str(e))
 
+    
+    def clasificar_rayo(self, pts):
+        n = len(pts)
+        if n == 2:
+            return "directo"
+        elif n == 3:
+            return "reflejado"
+        else:
+            return "difractado"
+
+    def actualizar_filtro_tipos(self):
+        mostrar_directo = self.main.chk_directo.isChecked()
+        mostrar_reflejado = self.main.chk_reflejado.isChecked()
+        mostrar_difractado = self.main.chk_difractado.isChecked()
+
+        for capa in self.main.capas:
+
+            # Si no es un rayo, no se filtra
+            if capa["tipo_rayo"] is None:
+                continue
+
+            tipo = capa["tipo_rayo"]
+
+            visible = (
+                (tipo == "directo" and mostrar_directo) or
+                (tipo == "reflejado" and mostrar_reflejado) or
+                (tipo == "difractado" and mostrar_difractado)
+            )
+
+            capa["actor"].SetVisibility(visible)
+
+        self.main.plotter_widget.render()
+
     # ---------------------------------------------------
     # Guardar capa
     # ---------------------------------------------------
     def _guardar_capa(self, consulta, mesh, actor, tipo):
+
+        # Clasificar solo si es un rayo (LINESTRING)
+        if tipo == "LINESTRING":
+            pts = mesh.points
+            tipo_rayo = self.clasificar_rayo(pts)
+        else:
+            tipo_rayo = None  # No es un rayo
 
         capa = {
             "sql": consulta,
             "mesh": mesh,
             "actor": actor,
             "visible": True,
-            "tipo": tipo
+            "tipo": tipo,
+            "tipo_rayo": tipo_rayo
         }
 
         self.main.capas.append(capa)
@@ -157,6 +198,26 @@ class VisualizacionManager:
         capa["actor"].SetVisibility(capa["visible"])
 
         self.main.plotter_widget.render()
+
+    def cambiar_opacidad_capa(self, valor):
+        index = self.main.lista_capas.currentRow()
+        if index < 0:
+            return  # No hay capa seleccionada
+
+        capa = self.main.capas[index]
+
+        # Convertir 0–100 a 0.0–1.0
+        opacidad = valor / 100.0
+
+        # Guardar opacidad en la capa
+        capa["opacidad"] = opacidad
+
+        # Aplicar opacidad al actor
+        capa["actor"].GetProperty().SetOpacity(opacidad)
+
+        # Refrescar la vista
+        self.main.plotter_widget.render()
+
 
     # ---------------------------------------------------
     # Cambiar color

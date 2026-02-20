@@ -3,9 +3,10 @@ import sys
 from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QLabel,
     QPushButton, QMessageBox, QHBoxLayout, QTextEdit,
-    QListWidget
+    QListWidget, QSlider, QCheckBox
 )
 from pyvistaqt import QtInteractor
+from PySide6.QtCore import Qt
 
 
 # Funciones externas
@@ -28,6 +29,15 @@ WHERE figid IN (1,2,3);
 SELECT ST_AsEWKT(ray)
 FROM rayos
 WHERE ray IS NOT NULL;
+
+SELECT ST_AsEWKT(st_makeline)
+FROM final_rayos
+WHERE pointid BETWEEN 1 AND 400;
+
+SELECT ST_AsEWKT(st_makeline)
+FROM final_rayos
+WHERE pointid = 20
+LIMIT 5;
 
 SELECT ST_AsEWKT(ST_Union(geom))
 FROM facets;
@@ -76,7 +86,17 @@ class MainWindow(QWidget):
         self.btn_borrar = QPushButton("Borrar figura")
         self.lista_capas = QListWidget()
         self.btn_color = QPushButton("Cambiar color")
+        self.slider_opacidad = QSlider(Qt.Horizontal)
+        self.slider_opacidad.setRange(0, 100)
+        self.slider_opacidad.setValue(100)  # opaco por defecto
+        self.slider_opacidad.setToolTip("Opacidad de la capa seleccionada")
+        self.chk_directo = QCheckBox("Rayos directos") 
+        self.chk_reflejado = QCheckBox("Rayos reflejados") 
+        self.chk_difractado = QCheckBox("Rayos difractados")
 
+        self.chk_directo.setChecked(True) 
+        self.chk_reflejado.setChecked(True) 
+        self.chk_difractado.setChecked(True)
         
 
         self.left_panel.addWidget(self.label)
@@ -85,6 +105,10 @@ class MainWindow(QWidget):
         self.left_panel.addWidget(self.lista_capas)
         self.main_layout.addLayout(self.left_panel, 1)
         self.left_panel.addWidget(self.btn_color)
+        self.left_panel.addWidget(self.slider_opacidad)
+        self.left_panel.addWidget(self.chk_directo)
+        self.left_panel.addWidget(self.chk_reflejado)
+        self.left_panel.addWidget(self.chk_difractado)
         self.left_panel.addWidget(self.btn_grid)
         self.left_panel.addWidget(self.btn_borrar)
 
@@ -118,6 +142,12 @@ class MainWindow(QWidget):
         self.btn_borrar.clicked.connect(self.visual.borrar_capa)
         self.lista_capas.itemDoubleClicked.connect(self.visual.toggle_capa)
         self.btn_color.clicked.connect(self.visual.cambiar_color_capa)
+        self.slider_opacidad.valueChanged.connect(self.visual.cambiar_opacidad_capa)
+        self.chk_directo.stateChanged.connect(self.visual.actualizar_filtro_tipos)
+        self.chk_reflejado.stateChanged.connect(self.visual.actualizar_filtro_tipos)
+        self.chk_difractado.stateChanged.connect(self.visual.actualizar_filtro_tipos)
+
+
     # -------------------------
     # Ejecutar consulta SQL
     # -------------------------

@@ -22,12 +22,13 @@ def parse_ewkt(ewkt):
 
     ewkt = ewkt.strip()
 
-    match = re.match(r"^(\w+)( Z)?\s*\((.+)\)$", ewkt, re.DOTALL)
-    if not match:
-        raise ValueError(f"EWKT inválido: {ewkt[:30]}")
-
-    geom_type = match.group(1).upper()
-    coords_text = match.group(3).strip()
+    # ------------------------- 
+    # # EXTRAER TIPO Y CONTENIDO SIN REGEX FRÁGILES 
+    # # ------------------------- # 
+    # Tipo de geometría (POINT, LINESTRING, POLYGON...) 
+    geom_type = ewkt.split("(", 1)[0].strip().upper() 
+    # Contenido entre el primer "(" y el último ")" 
+    coords_text = ewkt[ewkt.find("(") + 1 : ewkt.rfind(")")].strip()
 
     def parse_coords(text):
         points = []
@@ -45,7 +46,9 @@ def parse_ewkt(ewkt):
         return [("POINT", parse_coords(coords_text))]
 
     elif geom_type == "LINESTRING":
-        return [("LINESTRING", parse_coords(coords_text))]
+        puntos = parse_coords(coords_text)
+        return [("LINESTRING", puntos)]
+
 
     elif geom_type == "POLYGON":
         # Los anillos del polígono
