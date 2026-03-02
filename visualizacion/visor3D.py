@@ -15,6 +15,8 @@ class Visor3D:
         self.grid_actor = None
         self.grid_visible = False
         self.picking_enabled = False
+        self.modo = "rotacion"
+
 
     # ---------------------------------------------------
     # CONSULTA PRINCIPAL
@@ -176,14 +178,47 @@ class Visor3D:
 
         self.plotter.render()
 
-    # ---------------------------------------------------
-    # MODOS
-    # ---------------------------------------------------
-    def activar_modo_rotacion(self):
+    # ------------------------- 
+    # MODO ROTACIÓN 
+    # ------------------------- 
+    def activar_modo_rotacion(self): 
+        if self.modo == "rotacion":
+             print("⚠ Ya estás en modo rotación") 
+             return
+        self.modo = "rotacion" 
         self.plotter.disable_picking()
-        self.picking_enabled = False
-
+        self.plotter.interactor.SetInteractorStyle(
+            pv._vtk.vtkInteractorStyleTrackballCamera()
+        )
+        print("Modo rotación activado") 
+    # ------------------------- 
+    # MODO SELECCIÓN 
+    # ------------------------- 
     def activar_modo_seleccion(self):
-        if not self.picking_enabled:
-            self.plotter.enable_point_picking()
-            self.picking_enabled = True
+        if self.modo == "seleccion":
+             print("⚠ Ya estás en modo selección") 
+             return
+        self.modo = "seleccion" 
+        self.plotter.interactor.SetInteractorStyle(
+            pv._vtk.vtkInteractorStyleImage()
+        )
+
+        self.plotter.enable_point_picking(
+            callback=self._callback_picking,
+            show_message=False,
+            left_clicking=True
+        )   
+        print("Modo selección activado")
+
+    # ------------------------- 
+    # CALLBACK DEL PICKING 
+    # ------------------------- 
+    def _callback_picking(self, picked):
+        if self.modo != "seleccion":
+            return
+
+        print("Punto seleccionado:", picked)
+        # Aquí luego añadiremos:
+        # - identificar el rayo
+        # - resaltar el rayo
+        # - mostrar información
