@@ -2,9 +2,10 @@ import numpy as np
 import pyvista as pv
 from PySide6.QtWidgets import QMessageBox
 
-from core.parser import parse_ewkt
+#from core.parser import parse_ewkt
 from visualizacion.rayos import clasificar_rayo, crear_mesh_lineas
 from visualizacion.capas import Capa
+from core.parser_shapely import parse_ewkt_shapely as parse_ewkt
 
 
 class Visor3D:
