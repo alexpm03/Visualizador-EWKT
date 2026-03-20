@@ -15,7 +15,8 @@ if __name__ == "__main__":
     main()
 
 
-""" SELECT ST_AsEWKT(geom) FROM facets; 
+""" 
+SELECT ST_AsEWKT(geom) FROM facets; 
 SELECT ST_AsEWKT(geom) FROM facets WHERE figid = 1; 
 SELECT ST_AsEWKT(geom) FROM facets WHERE figid IN (1,2,3); 
 SELECT ST_AsEWKT(ray) FROM rayos WHERE ray IS NOT NULL; 

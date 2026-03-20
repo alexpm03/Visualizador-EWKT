@@ -15,7 +15,7 @@ class MainWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("TFG - Visor por Consulta SQL")
-        self.resize(1200, 700)
+        self.resize(1700, 1000)
 
         # -------------------------
         # Layout principal
@@ -45,19 +45,22 @@ class MainWindow(QWidget):
         self.chk_reflejado = QCheckBox("Rayos reflejados")
         self.chk_difractado = QCheckBox("Rayos difractados")
 
+        self.info_label = QLabel("Información del objeto:")
+        self.info_text = QTextEdit()
+        self.info_text.setReadOnly(True)
+        self.info_text.setMaximumHeight(150)
+
         self.chk_directo.setChecked(True)
         self.chk_reflejado.setChecked(True)
         self.chk_difractado.setChecked(True)
 
-        self.btn_rotacion = QPushButton("Modo Rotación")
-        self.btn_seleccion = QPushButton("Modo Selección")
+        
 
         for w in [
             self.label, self.sql_input, self.btn_ejecutar,
             self.lista_capas, self.btn_color, self.slider_opacidad,
             self.chk_directo, self.chk_reflejado, self.chk_difractado,
-            self.btn_rotacion, self.btn_seleccion,
-            self.btn_grid, self.btn_borrar
+            self.info_label, self.info_text
         ]:
             self.left_panel.addWidget(w)
 
@@ -83,7 +86,7 @@ class MainWindow(QWidget):
         # Visor 3D
         # -------------------------
         self.visor = Visor3D(self.plotter)
-
+        self.visor.set_info_callback(self.mostrar_info)
         # -------------------------
         # Señales
         # -------------------------
@@ -99,8 +102,7 @@ class MainWindow(QWidget):
         self.chk_reflejado.stateChanged.connect(self.on_filtrar_rayos)
         self.chk_difractado.stateChanged.connect(self.on_filtrar_rayos)
 
-        self.btn_rotacion.clicked.connect(self.visor.activar_modo_rotacion)
-        self.btn_seleccion.clicked.connect(self.visor.activar_modo_seleccion)
+        
 
     # -------------------------
     # Slots
@@ -150,6 +152,11 @@ class MainWindow(QWidget):
             self.chk_reflejado.isChecked(),
             self.chk_difractado.isChecked()
         )
+
+    def mostrar_info(self, texto):
+        self.info_text.setText(texto)
+
+    
 
     # -------------------------
     # Cierre

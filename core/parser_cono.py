@@ -51,7 +51,15 @@ def parsear_conos_keller_debug(texto):
 
         vertex = np.array([vertex_geom.x, vertex_geom.y, vertex_geom.z])
         axis = np.array([unit_geom.x, unit_geom.y, unit_geom.z])
+        # Normalizar
+        norm = np.linalg.norm(axis)
+        if norm == 0:
+            raise ValueError("Axis vector nulo")
+        axis = axis / norm
 
+        # Forzar dirección consistente (MUY IMPORTANTE)
+        if axis[0] < 0:
+            axis = -axis
         theta = float(theta_txt)
 
         return vertex, axis, theta

@@ -17,8 +17,15 @@ class Visor3D:
         self.grid_actor = None
         self.grid_visible = False
         self.picking_enabled = False
-        self.modo = "rotacion"
+        self.actor_info = {}  # Diccionario externo para almacenar info de actores
 
+        self.plotter.enable_mesh_picking(
+            callback=self._callback_actor,
+            left_clicking=False,
+            show=False,
+            show_message=False,
+            use_actor=True
+        )
     # ---------------------------------------------------
     # CONSULTA PRINCIPAL
     # ---------------------------------------------------
@@ -76,19 +83,23 @@ class Visor3D:
 
                         # Parámetros seguros
                         height_cono = height
-                        epsilon = 1e-3  # radio mínimo visible
-                        radius = max(height_cono * abs(np.tan(theta)), epsilon)
+                        
+                        # Calcular radio correcto
+                        radius = height * np.tan(abs(theta))
 
-                        # Crear mesh del cono y añadirlo a la lista
+                        # Ajustar centro para que el vértice coincida con vertex
+                        center = vertex + axis * (height_cono / 2)
+
+                        # Crear el cono
                         mesh_cono = pv.Cone(
-                            center=vertex,
-                            direction=axis,
+                            center=center,
+                            direction=-axis,
                             height=height_cono,
                             radius=radius,
                             resolution=resolution
                         )
                         meshes_conos.append(mesh_cono)
-
+                        print(f"Fila {i} -> Cono creado con centro {center}, dirección {axis}, altura {height_cono} y radio {radius}")
                     except Exception as e:
                         print("❌ ERROR procesando este cono")
                         traceback.print_exc()
@@ -124,6 +135,8 @@ class Visor3D:
             try:
                 mesh_final = pv.merge(meshes_conos)
                 actor = self.plotter.add_mesh(mesh_final, color="cyan", opacity=0.5)
+                # Guardar info en el diccionario externo
+                self.actor_info[id(mesh_final)] = {"Tipo": "CONE", "Cantidad": len(meshes_conos), "Altura": height}
                 self.capas.append(Capa("CONE", actor, sql_query))
                 print("✅ Todos los conos de la consulta añadidos en una sola capa")
             except Exception as e:
@@ -138,9 +151,15 @@ class Visor3D:
             try:
                 mesh = crear_mesh_lineas(lista)
                 if mesh:
-                    actores_rayos[tipo] = self.plotter.add_mesh(
-                        mesh, color=colores[tipo], line_width=2
-                    )
+                    actor = self.plotter.add_mesh(mesh, color=colores[tipo], line_width=2)
+                    
+                    # ✅ Guardar info en el diccionario global
+                    self.actor_info[id(mesh)] = {
+                        "Tipo": f"RAYO {tipo.upper()}",
+                        "Cantidad": len(lista)
+                    }
+
+                    actores_rayos[tipo] = actor
                 else:
                     actores_rayos[tipo] = None
             except Exception:
@@ -158,6 +177,7 @@ class Visor3D:
                 mesh = pv.merge(polys)
                 mesh.clean(inplace=True)
                 actor = self.plotter.add_mesh(mesh, color="red", opacity=0.9)
+                self.actor_info[id(mesh)] = {"Tipo": "POLYGON", "n de vértices": mesh.n_points}
                 self.capas.append(Capa("POLYGON", actor, sql_query))
             except Exception:
                 print("❌ ERROR creando polígonos")
@@ -171,6 +191,7 @@ class Visor3D:
                 mesh = pv.merge(puntos)
                 mesh.clean(inplace=True)
                 actor = self.plotter.add_mesh(mesh, color="green", point_size=10)
+                self.actor_info[id(mesh)] = {"Tipo": "POINT", "n de vértices": mesh.n_points}
                 self.capas.append(Capa("POINT", actor, sql_query))
             except Exception:
                 print("❌ ERROR creando puntos")
@@ -233,42 +254,34 @@ class Visor3D:
             capa.actores["difractado"] and capa.actores["difractado"].SetVisibility(difractado)
         self.plotter.render()
 
-    # -------------------------
-    # MODO ROTACIÓN
-    # -------------------------
-    def activar_modo_rotacion(self):
-        if self.modo == "rotacion":
-            print("⚠ Ya estás en modo rotación")
-            return
-        self.modo = "rotacion"
-        self.plotter.disable_picking()
-        self.plotter.interactor.SetInteractorStyle(
-            pv._vtk.vtkInteractorStyleTrackballCamera()
-        )
-        print("Modo rotación activado")
 
-    # -------------------------
-    # MODO SELECCIÓN
-    # -------------------------
-    def activar_modo_seleccion(self):
-        if self.modo == "seleccion":
-            print("⚠ Ya estás en modo selección")
-            return
-        self.modo = "seleccion"
-        self.plotter.interactor.SetInteractorStyle(
-            pv._vtk.vtkInteractorStyleImage()
-        )
-        self.plotter.enable_point_picking(
-            callback=self._callback_picking,
-            show_message=False,
-            left_clicking=True
-        )
-        print("Modo selección activado")
+    def set_info_callback(self, callback):
+        self.info_callback = callback
 
-    # -------------------------
-    # CALLBACK DEL PICKING
-    # -------------------------
-    def _callback_picking(self, picked):
-        if self.modo != "seleccion":
+    def _log(self, mensaje):
+        # Enviar a la interfaz si existe callback
+        if hasattr(self, "info_callback") and self.info_callback:
+            self.info_callback(mensaje)
+        else:
+            print(mensaje)  # fallback a consola normal
+
+    def _callback_actor(self, polydata):
+        print("Click detectado")
+        self._log("Click detectado")
+        print("Actores disponibles en el visor:")
+        for actor_id, info in self.actor_info.items():
+            print(f"ID: {actor_id}, Tipo: {info.get('Tipo', 'Desconocido')}")
+        if polydata is None:
+            print("No se seleccionó ningún objeto")
             return
-        print("Punto seleccionado:", picked)
+
+        info = self.actor_info.get(id(polydata))
+        if info:
+            print("Información del actor seleccionado:")
+            texto = "Información del actor seleccionado:\n"
+            for k, v in info.items():
+                print(f"{k}: {v}")
+                texto += f"{k}: {v}\n"
+            self._log(texto)
+        else:
+            print("Información no encontrada para este objeto")
