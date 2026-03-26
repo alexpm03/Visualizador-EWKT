@@ -24,7 +24,7 @@ class Visor3D:
             left_clicking=False,
             show=False,
             show_message=False,
-            use_actor=True
+            use_actor = True
         )
     # ---------------------------------------------------
     # CONSULTA PRINCIPAL
@@ -136,7 +136,11 @@ class Visor3D:
                 mesh_final = pv.merge(meshes_conos)
                 actor = self.plotter.add_mesh(mesh_final, color="cyan", opacity=0.5)
                 # Guardar info en el diccionario externo
-                self.actor_info[id(mesh_final)] = {"Tipo": "CONE", "Cantidad": len(meshes_conos), "Altura": height}
+                self.actor_info[actor] = {
+                    "Tipo": "CONE",
+                    "Cantidad": len(meshes_conos),
+                    "Altura": height
+                }
                 self.capas.append(Capa("CONE", actor, sql_query))
                 print("✅ Todos los conos de la consulta añadidos en una sola capa")
             except Exception as e:
@@ -153,8 +157,7 @@ class Visor3D:
                 if mesh:
                     actor = self.plotter.add_mesh(mesh, color=colores[tipo], line_width=2)
                     
-                    # ✅ Guardar info en el diccionario global
-                    self.actor_info[id(mesh)] = {
+                    self.actor_info[actor] = {
                         "Tipo": f"RAYO {tipo.upper()}",
                         "Cantidad": len(lista)
                     }
@@ -177,7 +180,10 @@ class Visor3D:
                 mesh = pv.merge(polys)
                 mesh.clean(inplace=True)
                 actor = self.plotter.add_mesh(mesh, color="red", opacity=0.9)
-                self.actor_info[id(mesh)] = {"Tipo": "POLYGON", "n de vértices": mesh.n_points}
+                self.actor_info[actor] = {
+                    "Tipo": "POLYGON",
+                    "n de vértices": mesh.n_points
+                }
                 self.capas.append(Capa("POLYGON", actor, sql_query))
             except Exception:
                 print("❌ ERROR creando polígonos")
@@ -191,7 +197,10 @@ class Visor3D:
                 mesh = pv.merge(puntos)
                 mesh.clean(inplace=True)
                 actor = self.plotter.add_mesh(mesh, color="green", point_size=10)
-                self.actor_info[id(mesh)] = {"Tipo": "POINT", "n de vértices": mesh.n_points}
+                self.actor_info[actor] = {
+                    "Tipo": "POINT",
+                    "n de vértices": mesh.n_points
+                }
                 self.capas.append(Capa("POINT", actor, sql_query))
             except Exception:
                 print("❌ ERROR creando puntos")
@@ -265,23 +274,26 @@ class Visor3D:
         else:
             print(mensaje)  # fallback a consola normal
 
-    def _callback_actor(self, polydata):
+    def _callback_actor(self, actor):
         print("Click detectado")
         self._log("Click detectado")
-        print("Actores disponibles en el visor:")
-        for actor_id, info in self.actor_info.items():
-            print(f"ID: {actor_id}, Tipo: {info.get('Tipo', 'Desconocido')}")
-        if polydata is None:
-            print("No se seleccionó ningún objeto")
+
+        if actor is None:
+            self._log("No se seleccionó ningún objeto")
             return
 
-        info = self.actor_info.get(id(polydata))
+        # DEBUG (opcional)
+        print("Actores disponibles:")
+        for a, info in self.actor_info.items():
+            print(a, info)
+
+        info = self.actor_info.get(actor)
+
         if info:
-            print("Información del actor seleccionado:")
             texto = "Información del actor seleccionado:\n"
             for k, v in info.items():
-                print(f"{k}: {v}")
                 texto += f"{k}: {v}\n"
+
             self._log(texto)
         else:
-            print("Información no encontrada para este objeto")
+            self._log("Información no encontrada")
