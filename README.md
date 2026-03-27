@@ -10,10 +10,11 @@ generados mediante consultas SQL a una base de datos PostGIS. El visor permite:
 - Clasificar rayos en directos, reflejados y difractados.
 - Activar o desactivar cada tipo de rayo mediante filtros.
 - Cambiar color y opacidad de las capas.
-- Alternar entre modo rotación y modo selección.
-- Seleccionar puntos en la escena mediante picking.
 - Gestionar múltiples capas de visualización.
-
+- Eliminar capas
+- click derecho sobre geometrias para ver informacion
+- doble click en capa para ocultar capa
+  
 Requisitos
 ----------
 Python:
@@ -67,10 +68,6 @@ Uso del visor
     - Botón "Color" -> cambiar color.
     - Slider -> ajustar opacidad.
 
-3. Modos de interacción:
-    - Modo rotación -> mover la cámara.
-    - Modo selección -> seleccionar puntos en la escena.
-    - Si un modo ya está activo, el visor muestra un aviso.
 
 Autor
 -----
