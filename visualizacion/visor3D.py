@@ -2,7 +2,6 @@
 import numpy as np
 import pyvista as pv
 import traceback
-from PySide6.QtWidgets import QMessageBox
 
 from visualizacion.rayos import clasificar_rayo, crear_mesh_lineas
 from visualizacion.capas import Capa

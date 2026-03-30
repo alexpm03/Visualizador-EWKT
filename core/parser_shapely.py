@@ -1,6 +1,6 @@
 # parser_shapely.py
 import numpy as np
-from shapely.geometry import Polygon, Point, LineString, MultiPolygon, MultiLineString, MultiPoint, GeometryCollection
+from core.parser import parse_ewkt
 
 def parse_ewkt_shapely(ewkt):
     """
@@ -113,7 +113,7 @@ def parse_ewkt_shapely(ewkt):
                 items = split_top_level(inner)
                 stack.extend(items)
             else:
-                from core.parser import parse_ewkt
+                
                 results.extend(parse_ewkt(geom_str))
         return results
 
