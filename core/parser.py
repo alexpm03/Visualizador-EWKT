@@ -1,11 +1,5 @@
-# parser.py
 import re
 import numpy as np
-
-# -------------------------
-# Parser EWKT
-# -------------------------
-import re
 
 def parse_ewkt(ewkt):
     """

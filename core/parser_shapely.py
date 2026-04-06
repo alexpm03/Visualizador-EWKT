@@ -1,6 +1,6 @@
 # parser_shapely.py
 import numpy as np
-from core.parser import parse_ewkt
+from core.parser import split_top_level
 
 def parse_ewkt_shapely(ewkt):
     """
@@ -103,7 +103,6 @@ def parse_ewkt_shapely(ewkt):
     # GEOMETRYCOLLECTION
     # -------------------------
     elif geom_type == "GEOMETRYCOLLECTION":
-        from core.parser import split_top_level
         stack = [coords_text]
         results = []
         while stack:
@@ -113,8 +112,7 @@ def parse_ewkt_shapely(ewkt):
                 items = split_top_level(inner)
                 stack.extend(items)
             else:
-                
-                results.extend(parse_ewkt(geom_str))
+                results.extend(parse_ewkt_shapely(geom_str))
         return results
 
     else:

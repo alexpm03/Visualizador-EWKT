@@ -1,7 +1,7 @@
 import sys
 from PySide6.QtWidgets import (
-    QApplication, QListWidgetItem, QMainWindow, QWidget, QVBoxLayout, QLabel,
-    QPushButton, QMessageBox, QHBoxLayout, QTextEdit,
+    QApplication, QMainWindow, QWidget, QVBoxLayout,
+    QPushButton, QHBoxLayout, QTextEdit,
     QListWidget, QSlider, QCheckBox, QColorDialog,
     QGroupBox, QToolBar, QWidgetAction, QMenu, QFrame
 )

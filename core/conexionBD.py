@@ -1,6 +1,5 @@
 # conexion_bd.py
 import psycopg2
-from psycopg2.extras import RealDictCursor
 
 # -------------------------
 # Configuración de la BD

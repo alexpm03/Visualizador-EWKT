@@ -22,11 +22,12 @@ Python:
     - Python 3.10 o superior.
 Dependencias principales:
 
-    - PyQt5
+    - PySide6
     - pyvista
     - pyvistaqt
     - numpy
     - psycopg2
+    - shapely
 Base de datos:
 
     - PostgreSQL con extensión PostGIS.
@@ -40,7 +41,7 @@ Instalación
 
     pip install -r requirements.txt
 
-3. Configurar la conexión a la base de datos en conexionBD.py:
+3. Configurar la conexión a la base de datos en core/conexionBD.py:
 
     DB_CONFIG = {
     "host": "host",
