@@ -1,5 +1,6 @@
 # visor3D.py
 import io
+import time
 import numpy as np
 import pyvista as pv
 import traceback
@@ -24,6 +25,7 @@ class Visor3D:
 
         self.db_config = db_config or {}
         self.debug_3d = bool(self.db_config.get("debug_3d", False))
+        self.performance_debug = bool(self.db_config.get("performance_debug", False))
         self.batch_size = int(self.db_config.get("batch_size_3d", 100))
 
         self.plotter.enable_mesh_picking(
@@ -39,6 +41,10 @@ class Visor3D:
     # ---------------------------------------------------
     def _debug(self, *args):
         if self.debug_3d:
+            print(*args)
+
+    def _perf(self, *args):
+        if self.performance_debug or self.debug_3d:
             print(*args)
 
     def _merge_in_batches(self, meshes, clean=False):
@@ -76,6 +82,30 @@ class Visor3D:
             final_mesh.clean(inplace=True)
         return final_mesh
 
+    def _build_polygon_mesh(self, polygons, clean=True):
+        if not polygons:
+            return None
+
+        all_points = []
+        all_faces = []
+        point_offset = 0
+
+        for pts in polygons:
+            if len(pts) < 3:
+                continue
+
+            all_points.append(pts)
+            all_faces.extend([len(pts), *range(point_offset, point_offset + len(pts))])
+            point_offset += len(pts)
+
+        if not all_points:
+            return None
+
+        mesh = pv.PolyData(np.vstack(all_points), np.array(all_faces))
+        if clean:
+            mesh.clean(inplace=True)
+        return mesh
+
     def _parsear_cono(self, valor):
         if self.debug_3d:
             return parsear_conos_keller_debug(valor)
@@ -96,14 +126,18 @@ class Visor3D:
         if not sql_query.strip():
             raise ValueError("La consulta SQL está vacía")
 
+        total_start = time.perf_counter()
+
         try:
             self._debug("\n========== DEBUG CONSULTA ==========")
             self._debug("SQL:", sql_query)
 
+            sql_start = time.perf_counter()
             cur = conn.cursor()
             cur.execute(sql_query)
             resultados = cur.fetchall()
             cur.close()
+            sql_elapsed = time.perf_counter() - sql_start
 
             self._debug("Filas obtenidas:", len(resultados))
             if self.debug_3d:
@@ -121,6 +155,26 @@ class Visor3D:
             puntos = []
             rayos = {"directo": [], "reflejado": [], "difractado": []}
             meshes_conos = []
+            stats = {
+                "filas": len(resultados),
+                "conos": 0,
+                "geometrias": 0,
+                "polygons": 0,
+                "linestrings": 0,
+                "points": 0,
+            }
+            tiempos = {
+                "sql": sql_elapsed,
+                "parseo_conos": 0.0,
+                "parseo_geometrias": 0.0,
+                "construccion_conos": 0.0,
+                "construccion_poligonos": 0.0,
+                "construccion_puntos": 0.0,
+                "construccion_rayos": 0.0,
+                "merge_conos": 0.0,
+                "merge_poligonos": 0.0,
+                "merge_puntos": 0.0,
+            }
 
             for i, fila in enumerate(resultados):
                 try:
@@ -135,13 +189,16 @@ class Visor3D:
                     if isinstance(valor, str) and valor.startswith("(010F"):
                         self._debug("✅ Detectado cono")
 
+                        parse_cono_start = time.perf_counter()
                         vertex, axis, theta = self._parsear_cono(valor)
+                        tiempos["parseo_conos"] += time.perf_counter() - parse_cono_start
                         self._debug(f"Fila {i} -> Vertex: {vertex}, Axis: {axis}, Theta: {theta}")
 
                         height_cono = height
                         radius = height_cono * np.tan(abs(theta))
                         center = vertex + axis * (height_cono / 2)
 
+                        mesh_cono_start = time.perf_counter()
                         mesh_cono = pv.Cone(
                             center=center,
                             direction=-axis,
@@ -149,7 +206,9 @@ class Visor3D:
                             radius=radius,
                             resolution=resolution
                         )
+                        tiempos["construccion_conos"] += time.perf_counter() - mesh_cono_start
                         meshes_conos.append(mesh_cono)
+                        stats["conos"] += 1
 
                         self._debug(
                             f"Fila {i} -> Cono creado con centro {center}, "
@@ -157,7 +216,9 @@ class Visor3D:
                         )
                     else:
                         self._debug("✅ Detectada geometría normal")
+                        parse_geom_start = time.perf_counter()
                         geoms = parse_ewkt(valor)
+                        tiempos["parseo_geometrias"] += time.perf_counter() - parse_geom_start
 
                         if self.debug_3d:
                             self._debug("Geometrías parseadas:", geoms)
@@ -167,17 +228,22 @@ class Visor3D:
                                 continue
 
                             pts = np.array(pts)
+                            stats["geometrias"] += 1
 
                             if tipo == "POLYGON" and len(pts) >= 3:
-                                faces = [len(pts)] + list(range(len(pts)))
-                                polys.append(pv.PolyData(pts, faces))
+                                polys.append(pts)
+                                stats["polygons"] += 1
 
                             elif tipo == "LINESTRING" and len(pts) >= 2:
                                 clase = clasificar_rayo(pts)
                                 rayos[clase].append(pts)
+                                stats["linestrings"] += 1
 
                             elif tipo == "POINT":
+                                build_point_start = time.perf_counter()
                                 puntos.append(pv.PolyData(pts))
+                                tiempos["construccion_puntos"] += time.perf_counter() - build_point_start
+                                stats["points"] += 1
 
                 except Exception:
                     print(f"❌ ERROR procesando fila {i}")
@@ -189,7 +255,9 @@ class Visor3D:
             # -------------------------
             if meshes_conos:
                 try:
+                    merge_conos_start = time.perf_counter()
                     mesh_final = self._merge_in_batches(meshes_conos, clean=False)
+                    tiempos["merge_conos"] += time.perf_counter() - merge_conos_start
                     if mesh_final is not None:
                         actor = self.plotter.add_mesh(mesh_final, color="cyan", opacity=0.5)
                         self.actor_info[actor] = {
@@ -212,7 +280,9 @@ class Visor3D:
 
             for tipo, lista in rayos.items():
                 try:
+                    rayos_start = time.perf_counter()
                     mesh = crear_mesh_lineas(lista)
+                    tiempos["construccion_rayos"] += time.perf_counter() - rayos_start
                     if mesh:
                         actor = self.plotter.add_mesh(mesh, color=colores[tipo], line_width=2)
                         self.actor_info[actor] = {
@@ -235,7 +305,9 @@ class Visor3D:
             # -------------------------
             if polys:
                 try:
-                    mesh = self._merge_in_batches(polys, clean=True)
+                    build_polys_start = time.perf_counter()
+                    mesh = self._build_polygon_mesh(polys, clean=True)
+                    tiempos["construccion_poligonos"] += time.perf_counter() - build_polys_start
                     if mesh is not None:
                         actor = self.plotter.add_mesh(mesh, color="red", opacity=0.9)
                         self.actor_info[actor] = {
@@ -253,7 +325,9 @@ class Visor3D:
             # -------------------------
             if puntos:
                 try:
+                    merge_points_start = time.perf_counter()
                     mesh = self._merge_in_batches(puntos, clean=True)
+                    tiempos["merge_puntos"] += time.perf_counter() - merge_points_start
                     if mesh is not None:
                         actor = self.plotter.add_mesh(mesh, color="green", point_size=10)
                         self.actor_info[actor] = {
@@ -271,6 +345,35 @@ class Visor3D:
         finally:
             self.plotter.enable_render = True
             self.plotter.render()
+            total_elapsed = time.perf_counter() - total_start
+
+            if self.performance_debug or self.debug_3d:
+                self._perf("\n========== RESUMEN RENDIMIENTO ==========")
+                self._perf(
+                    "Filas:", stats["filas"],
+                    "| Geometrías:", stats["geometrias"],
+                    "| Conos:", stats["conos"],
+                    "| Polígonos:", stats["polygons"],
+                    "| Líneas:", stats["linestrings"],
+                    "| Puntos:", stats["points"]
+                )
+                self._perf(
+                    f"SQL: {tiempos['sql']:.4f}s | "
+                    f"Parseo geoms: {tiempos['parseo_geometrias']:.4f}s | "
+                    f"Parseo conos: {tiempos['parseo_conos']:.4f}s"
+                )
+                self._perf(
+                    f"Build polys: {tiempos['construccion_poligonos']:.4f}s | "
+                    f"Build rays: {tiempos['construccion_rayos']:.4f}s | "
+                    f"Build points: {tiempos['construccion_puntos']:.4f}s | "
+                    f"Build cones: {tiempos['construccion_conos']:.4f}s"
+                )
+                self._perf(
+                    f"Merge polys: {tiempos['merge_poligonos']:.4f}s | "
+                    f"Merge points: {tiempos['merge_puntos']:.4f}s | "
+                    f"Merge cones: {tiempos['merge_conos']:.4f}s"
+                )
+                self._perf(f"Total: {total_elapsed:.4f}s")
 
     # ---------------------------------------------------
     # GRID

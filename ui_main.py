@@ -131,7 +131,8 @@ class MainWindow(QMainWindow):
         # BACKEND
         # =========================
         self.conn = conectar_bd()
-        self.visor = Visor3D(self.plotter)
+        self.visor = Visor3D(self.plotter, {"performance_debug": True})
+
         self.visor.set_info_callback(self.mostrar_info)
 
         self.funciones = FuncionesUI(
