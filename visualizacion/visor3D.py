@@ -19,6 +19,7 @@ class Visor3D:
 
         self.grid_actor = None
         self.grid_visible = False
+        self.grid_bounds = None
         self.picking_enabled = False
         self.actor_info = {}
         self.info_callback = None
@@ -126,6 +127,14 @@ class Visor3D:
         if not sql_query.strip():
             raise ValueError("La consulta SQL está vacía")
 
+        summary = {
+            "success": False,
+            "error": None,
+            "rows": 0,
+            "stats": {},
+            "added_layers": 0,
+        }
+
         total_start = time.perf_counter()
 
         try:
@@ -138,17 +147,25 @@ class Visor3D:
             resultados = cur.fetchall()
             cur.close()
             sql_elapsed = time.perf_counter() - sql_start
+            summary["rows"] = len(resultados)
 
             self._debug("Filas obtenidas:", len(resultados))
             if self.debug_3d:
                 self._debug("Primeras filas:", resultados[:3])
 
-        except Exception:
+        except Exception as exc:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            summary["error"] = str(exc)
             print("❌ ERROR ejecutando query")
             traceback.print_exc()
-            return
+            return summary
 
         self.plotter.enable_render = False
+        capas_antes = len(self.capas)
+        stats = None
 
         try:
             polys = []
@@ -260,12 +277,13 @@ class Visor3D:
                     tiempos["merge_conos"] += time.perf_counter() - merge_conos_start
                     if mesh_final is not None:
                         actor = self.plotter.add_mesh(mesh_final, color="cyan", opacity=0.5)
-                        self.actor_info[actor] = {
+                        metadata = {
                             "Tipo": "CONE",
                             "Cantidad": len(meshes_conos),
                             "Altura": height
                         }
-                        self.capas.append(Capa("CONE", actor, sql_query))
+                        self.actor_info[actor] = metadata
+                        self.capas.append(Capa("CONE", actor, sql_query, metadata=metadata))
                         self._debug("✅ Todos los conos de la consulta añadidos en una sola capa")
                 except Exception:
                     print("❌ ERROR uniendo todos los conos")
@@ -298,7 +316,14 @@ class Visor3D:
                         traceback.print_exc()
 
             if any(actores_rayos.values()):
-                self.capas.append(Capa("LINESTRING", actores_rayos, sql_query))
+                metadata = {
+                    "Tipo": "LINESTRING",
+                    "Directos": len(rayos["directo"]),
+                    "Reflejados": len(rayos["reflejado"]),
+                    "Difractados": len(rayos["difractado"]),
+                    "Total": sum(len(lista) for lista in rayos.values()),
+                }
+                self.capas.append(Capa("LINESTRING", actores_rayos, sql_query, metadata=metadata))
 
             # -------------------------
             # Polígonos
@@ -310,11 +335,13 @@ class Visor3D:
                     tiempos["construccion_poligonos"] += time.perf_counter() - build_polys_start
                     if mesh is not None:
                         actor = self.plotter.add_mesh(mesh, color="red", opacity=0.9)
-                        self.actor_info[actor] = {
+                        metadata = {
                             "Tipo": "POLYGON",
+                            "Elementos": stats["polygons"],
                             "n de vértices": mesh.n_points
                         }
-                        self.capas.append(Capa("POLYGON", actor, sql_query))
+                        self.actor_info[actor] = metadata
+                        self.capas.append(Capa("POLYGON", actor, sql_query, metadata=metadata))
                 except Exception:
                     print("❌ ERROR creando polígonos")
                     if self.debug_3d:
@@ -330,17 +357,22 @@ class Visor3D:
                     tiempos["merge_puntos"] += time.perf_counter() - merge_points_start
                     if mesh is not None:
                         actor = self.plotter.add_mesh(mesh, color="green", point_size=10)
-                        self.actor_info[actor] = {
+                        metadata = {
                             "Tipo": "POINT",
+                            "Elementos": stats["points"],
                             "n de vértices": mesh.n_points
                         }
-                        self.capas.append(Capa("POINT", actor, sql_query))
+                        self.actor_info[actor] = metadata
+                        self.capas.append(Capa("POINT", actor, sql_query, metadata=metadata))
                 except Exception:
                     print("❌ ERROR creando puntos")
                     if self.debug_3d:
                         traceback.print_exc()
 
             self._debug("\n========== FIN EJECUCION CONSULTA ==========")
+            summary["success"] = True
+            summary["stats"] = dict(stats)
+            summary["added_layers"] = len(self.capas) - capas_antes
 
         finally:
             self.plotter.enable_render = True
@@ -374,20 +406,124 @@ class Visor3D:
                     f"Merge cones: {tiempos['merge_conos']:.4f}s"
                 )
                 self._perf(f"Total: {total_elapsed:.4f}s")
+                summary["total_time"] = total_elapsed
+
+        return summary
 
     # ---------------------------------------------------
     # GRID
     # ---------------------------------------------------
-    def toggle_grid(self):
-        if self.grid_actor is None:
-            self.grid_actor = self.plotter.show_bounds(
-                grid="front", location="outer", all_edges=True
-            )
-            self.grid_visible = True
-        else:
-            self.grid_visible = not self.grid_visible
-            self.grid_actor.SetVisibility(self.grid_visible)
+    def _show_grid_with_bounds(self, bounds=None):
+        self.hide_grid(render=False)
+        self.grid_actor = self.plotter.show_bounds(
+            bounds=bounds,
+            grid="front",
+            location="outer",
+            all_edges=True
+        )
+        self.grid_visible = True
+        self.grid_bounds = bounds
         self.plotter.render()
+
+    def show_grid_scene(self):
+        self._show_grid_with_bounds(bounds=None)
+
+    def show_grid_capa(self, index):
+        bounds = self._get_bounds_capa(index)
+        if bounds is None:
+            return False
+
+        self._show_grid_with_bounds(bounds=bounds)
+        return True
+
+    def hide_grid(self, render=True):
+        try:
+            self.plotter.remove_bounds_axes()
+        except Exception:
+            pass
+
+        try:
+            self.plotter.remove_bounding_box(render=False)
+        except Exception:
+            pass
+
+        if self.grid_actor is not None:
+            try:
+                self.plotter.remove_actor(self.grid_actor, render=False)
+            except Exception:
+                try:
+                    self.grid_actor.SetVisibility(False)
+                except Exception:
+                    pass
+
+        self.grid_actor = None
+        self.grid_visible = False
+        self.grid_bounds = None
+
+        if render:
+            self.plotter.render()
+
+    def reset_camera(self):
+        self.plotter.reset_camera()
+        self.plotter.render()
+
+    def vista_superior(self):
+        self.plotter.view_xy()
+        self.plotter.reset_camera()
+        self.plotter.render()
+
+    def vista_frontal(self):
+        self.plotter.view_xz()
+        self.plotter.reset_camera()
+        self.plotter.render()
+
+    def vista_lateral(self):
+        self.plotter.view_yz()
+        self.plotter.reset_camera()
+        self.plotter.render()
+
+    def _get_bounds_capa(self, index):
+        if index < 0 or index >= len(self.capas):
+            return None
+
+        capa = self.capas[index]
+        actores = capa.actores.values() if capa.tipo == "LINESTRING" else [capa.actores]
+
+        bounds_list = []
+        for actor in actores:
+            if not actor:
+                continue
+            bounds = actor.GetBounds()
+            if not bounds:
+                continue
+            if bounds[0] > bounds[1] or bounds[2] > bounds[3] or bounds[4] > bounds[5]:
+                continue
+            bounds_list.append(bounds)
+
+        if not bounds_list:
+            return None
+
+        return (
+            min(bounds[0] for bounds in bounds_list),
+            max(bounds[1] for bounds in bounds_list),
+            min(bounds[2] for bounds in bounds_list),
+            max(bounds[3] for bounds in bounds_list),
+            min(bounds[4] for bounds in bounds_list),
+            max(bounds[5] for bounds in bounds_list),
+        )
+
+    def zoom_capa(self, index):
+        bounds = self._get_bounds_capa(index)
+        if bounds is None:
+            return False
+
+        try:
+            self.plotter.renderer.ResetCamera(bounds)
+        except TypeError:
+            self.plotter.renderer.ResetCamera(*bounds)
+
+        self.plotter.render()
+        return True
 
     # ---------------------------------------------------
     # CAPAS

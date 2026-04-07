@@ -2,7 +2,7 @@ from PySide6.QtGui import QColor
 
 
 class Capa:
-    def __init__(self, tipo, actores, sql=None):
+    def __init__(self, tipo, actores, sql=None, metadata=None):
         """
         tipo: 'POLYGON', 'POINT', 'LINESTRING'
         actores:
@@ -12,6 +12,7 @@ class Capa:
         self.tipo = tipo
         self.sql = sql
         self.actores = actores
+        self.metadata = metadata or {}
         self.visible = True
         self.opacidad = 1.0
 

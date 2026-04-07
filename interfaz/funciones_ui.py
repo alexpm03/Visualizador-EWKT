@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QMessageBox, QListWidgetItem
+from PySide6.QtWidgets import QMessageBox, QListWidgetItem, QInputDialog
 from PySide6.QtCore import Qt
 
 
@@ -32,11 +32,11 @@ class FuncionesUI:
 
         self.visor.toggle_capa(index)
 
-    def agregar_capa(self, nombre):
+    def agregar_capa(self, nombre, tooltip=None):
         item = QListWidgetItem(nombre)
         item.setIcon(self.icon_visible)
         item.setData(Qt.UserRole, True)
-        item.setToolTip("Click en el icono para mostrar/ocultar")
+        item.setToolTip(tooltip or "Click en el icono para mostrar/ocultar")
         self.lista_capas.addItem(item)
 
     def borrar_capa(self, index):
@@ -44,6 +44,43 @@ class FuncionesUI:
             return
         self.visor.borrar_capa(index)
         self.lista_capas.takeItem(index)
+
+    def renombrar_capa(self, index):
+        if index is None:
+            return
+
+        item = self.lista_capas.item(index)
+        if item is None:
+            return
+
+        nuevo_nombre, ok = QInputDialog.getText(
+            self.parent,
+            "Renombrar capa",
+            "Nuevo nombre de la capa:",
+            text=item.text()
+        )
+
+        if ok and nuevo_nombre.strip():
+            item.setText(nuevo_nombre.strip())
+
+    def set_visibilidad_todas(self, visible):
+        for index in range(self.lista_capas.count()):
+            item = self.lista_capas.item(index)
+            if item is None:
+                continue
+
+            item.setData(Qt.UserRole, visible)
+            item.setIcon(self.icon_visible if visible else self.icon_oculto)
+
+            if index < len(self.visor.capas):
+                self.visor.capas[index].set_visible(visible)
+
+        self.visor.plotter.render()
+
+    def borrar_todas_capas(self):
+        while self.visor.capas:
+            self.visor.borrar_capa(0)
+        self.lista_capas.clear()
 
     # =========================
     # VISOR

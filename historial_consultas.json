@@ -1,0 +1,26 @@
+[
+  {
+    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
+    "timestamp": "2026-04-07 13:33:59"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-07 13:29:18"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
+    "timestamp": "2026-04-07 13:24:24"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-07 13:23:53"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
+    "timestamp": "2026-04-07 13:15:18"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-07 13:09:46"
+  }
+]
