@@ -23,7 +23,7 @@ Python:
 Dependencias principales:
 
     - PySide6
-    - pyvista
+    - pyvista6
     - pyvistaqt
     - numpy
     - psycopg2
