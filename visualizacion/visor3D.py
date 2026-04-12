@@ -115,19 +115,8 @@ class Visor3D:
             with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
                 return parsear_conos_keller_debug(valor)
 
-    # ---------------------------------------------------
-    # CONSULTA PRINCIPAL
-    # ---------------------------------------------------
-    def ejecutar_consulta(self, sql_query: str, conn, sql_conos: str = None, height=10, resolution=60):
-        """
-        Ejecuta consultas SQL:
-        - sql_query: geometrías normales y conos
-        - sql_conos: reservado para compatibilidad
-        """
-        if not sql_query.strip():
-            raise ValueError("La consulta SQL está vacía")
-
-        summary = {
+    def _new_summary(self):
+        return {
             "success": False,
             "error": None,
             "rows": 0,
@@ -135,12 +124,13 @@ class Visor3D:
             "added_layers": 0,
         }
 
-        total_start = time.perf_counter()
+    def ejecutar_sql(self, sql_query: str, conn):
+        if not sql_query.strip():
+            raise ValueError("La consulta SQL está vacía")
+
+        summary = self._new_summary()
 
         try:
-            self._debug("\n========== DEBUG CONSULTA ==========")
-            self._debug("SQL:", sql_query)
-
             sql_start = time.perf_counter()
             cur = conn.cursor()
             cur.execute(sql_query)
@@ -148,128 +138,119 @@ class Visor3D:
             cur.close()
             sql_elapsed = time.perf_counter() - sql_start
             summary["rows"] = len(resultados)
-
-            self._debug("Filas obtenidas:", len(resultados))
-            if self.debug_3d:
-                self._debug("Primeras filas:", resultados[:3])
-
+            return resultados, sql_elapsed, summary
         except Exception as exc:
             try:
                 conn.rollback()
             except Exception:
                 pass
             summary["error"] = str(exc)
-            print("❌ ERROR ejecutando query")
-            traceback.print_exc()
-            return summary
+            return None, 0.0, summary
+
+    def preparar_datos_consulta(self, resultados, height=10, resolution=60):
+        stats = {
+            "filas": len(resultados),
+            "conos": 0,
+            "geometrias": 0,
+            "polygons": 0,
+            "linestrings": 0,
+            "points": 0,
+        }
+        tiempos = {
+            "parseo_conos": 0.0,
+            "parseo_geometrias": 0.0,
+        }
+        prepared = {
+            "polys": [],
+            "puntos": [],
+            "rayos": {"directo": [], "reflejado": [], "difractado": []},
+            "conos": [],
+        }
+
+        for i, fila in enumerate(resultados):
+            try:
+                if not fila:
+                    continue
+
+                valor = fila[0]
+
+                if isinstance(valor, str) and valor.startswith("(010F"):
+                    parse_cono_start = time.perf_counter()
+                    vertex, axis, theta = self._parsear_cono(valor)
+                    tiempos["parseo_conos"] += time.perf_counter() - parse_cono_start
+
+                    height_cono = height
+                    radius = height_cono * np.tan(abs(theta))
+                    center = vertex + axis * (height_cono / 2)
+
+                    prepared["conos"].append({
+                        "center": center,
+                        "direction": -axis,
+                        "height": height_cono,
+                        "radius": radius,
+                        "resolution": resolution,
+                    })
+                    stats["conos"] += 1
+                else:
+                    parse_geom_start = time.perf_counter()
+                    geoms = parse_ewkt(valor)
+                    tiempos["parseo_geometrias"] += time.perf_counter() - parse_geom_start
+
+                    for tipo, pts in geoms:
+                        if not pts:
+                            continue
+
+                        pts = np.array(pts)
+                        stats["geometrias"] += 1
+
+                        if tipo == "POLYGON" and len(pts) >= 3:
+                            prepared["polys"].append(pts)
+                            stats["polygons"] += 1
+                        elif tipo == "LINESTRING" and len(pts) >= 2:
+                            clase = clasificar_rayo(pts)
+                            prepared["rayos"][clase].append(pts)
+                            stats["linestrings"] += 1
+                        elif tipo == "POINT":
+                            prepared["puntos"].append(pts)
+                            stats["points"] += 1
+            except Exception:
+                print(f"❌ ERROR procesando fila {i}")
+                if self.debug_3d:
+                    traceback.print_exc()
+
+        return prepared, stats, tiempos
+
+    def aplicar_datos_preparados(self, prepared, sql_query, stats, sql_elapsed=0.0):
+        total_start = time.perf_counter()
+        capas_antes = len(self.capas)
+        tiempos = {
+            "sql": sql_elapsed,
+            "parseo_conos": 0.0,
+            "parseo_geometrias": 0.0,
+            "construccion_conos": 0.0,
+            "construccion_poligonos": 0.0,
+            "construccion_puntos": 0.0,
+            "construccion_rayos": 0.0,
+            "merge_conos": 0.0,
+            "merge_poligonos": 0.0,
+            "merge_puntos": 0.0,
+        }
 
         self.plotter.enable_render = False
-        capas_antes = len(self.capas)
-        stats = None
-
         try:
-            polys = []
-            puntos = []
-            rayos = {"directo": [], "reflejado": [], "difractado": []}
             meshes_conos = []
-            stats = {
-                "filas": len(resultados),
-                "conos": 0,
-                "geometrias": 0,
-                "polygons": 0,
-                "linestrings": 0,
-                "points": 0,
-            }
-            tiempos = {
-                "sql": sql_elapsed,
-                "parseo_conos": 0.0,
-                "parseo_geometrias": 0.0,
-                "construccion_conos": 0.0,
-                "construccion_poligonos": 0.0,
-                "construccion_puntos": 0.0,
-                "construccion_rayos": 0.0,
-                "merge_conos": 0.0,
-                "merge_poligonos": 0.0,
-                "merge_puntos": 0.0,
-            }
+            for cono in prepared["conos"]:
+                build_cone_start = time.perf_counter()
+                mesh_cono = pv.Cone(
+                    center=cono["center"],
+                    direction=cono["direction"],
+                    height=cono["height"],
+                    radius=cono["radius"],
+                    resolution=cono["resolution"]
+                )
+                tiempos["construccion_conos"] += time.perf_counter() - build_cone_start
+                meshes_conos.append(mesh_cono)
 
-            for i, fila in enumerate(resultados):
-                try:
-                    if not fila:
-                        continue
-
-                    valor = fila[0]
-                    self._debug(f"\n--- Fila {i} ---")
-                    if self.debug_3d:
-                        self._debug("Contenido:", fila)
-
-                    if isinstance(valor, str) and valor.startswith("(010F"):
-                        self._debug("✅ Detectado cono")
-
-                        parse_cono_start = time.perf_counter()
-                        vertex, axis, theta = self._parsear_cono(valor)
-                        tiempos["parseo_conos"] += time.perf_counter() - parse_cono_start
-                        self._debug(f"Fila {i} -> Vertex: {vertex}, Axis: {axis}, Theta: {theta}")
-
-                        height_cono = height
-                        radius = height_cono * np.tan(abs(theta))
-                        center = vertex + axis * (height_cono / 2)
-
-                        mesh_cono_start = time.perf_counter()
-                        mesh_cono = pv.Cone(
-                            center=center,
-                            direction=-axis,
-                            height=height_cono,
-                            radius=radius,
-                            resolution=resolution
-                        )
-                        tiempos["construccion_conos"] += time.perf_counter() - mesh_cono_start
-                        meshes_conos.append(mesh_cono)
-                        stats["conos"] += 1
-
-                        self._debug(
-                            f"Fila {i} -> Cono creado con centro {center}, "
-                            f"dirección {axis}, altura {height_cono} y radio {radius}"
-                        )
-                    else:
-                        self._debug("✅ Detectada geometría normal")
-                        parse_geom_start = time.perf_counter()
-                        geoms = parse_ewkt(valor)
-                        tiempos["parseo_geometrias"] += time.perf_counter() - parse_geom_start
-
-                        if self.debug_3d:
-                            self._debug("Geometrías parseadas:", geoms)
-
-                        for tipo, pts in geoms:
-                            if not pts:
-                                continue
-
-                            pts = np.array(pts)
-                            stats["geometrias"] += 1
-
-                            if tipo == "POLYGON" and len(pts) >= 3:
-                                polys.append(pts)
-                                stats["polygons"] += 1
-
-                            elif tipo == "LINESTRING" and len(pts) >= 2:
-                                clase = clasificar_rayo(pts)
-                                rayos[clase].append(pts)
-                                stats["linestrings"] += 1
-
-                            elif tipo == "POINT":
-                                build_point_start = time.perf_counter()
-                                puntos.append(pv.PolyData(pts))
-                                tiempos["construccion_puntos"] += time.perf_counter() - build_point_start
-                                stats["points"] += 1
-
-                except Exception:
-                    print(f"❌ ERROR procesando fila {i}")
-                    if self.debug_3d:
-                        traceback.print_exc()
-
-            # -------------------------
-            # Conos
-            # -------------------------
             if meshes_conos:
                 try:
                     merge_conos_start = time.perf_counter()
@@ -280,23 +261,18 @@ class Visor3D:
                         metadata = {
                             "Tipo": "CONE",
                             "Cantidad": len(meshes_conos),
-                            "Altura": height
+                            "Altura": prepared["conos"][0]["height"]
                         }
                         self.actor_info[actor] = metadata
                         self.capas.append(Capa("CONE", actor, sql_query, metadata=metadata))
-                        self._debug("✅ Todos los conos de la consulta añadidos en una sola capa")
                 except Exception:
                     print("❌ ERROR uniendo todos los conos")
                     if self.debug_3d:
                         traceback.print_exc()
 
-            # -------------------------
-            # Rayos
-            # -------------------------
             actores_rayos = {}
             colores = {"directo": "green", "reflejado": "yellow", "difractado": "red"}
-
-            for tipo, lista in rayos.items():
+            for tipo, lista in prepared["rayos"].items():
                 try:
                     rayos_start = time.perf_counter()
                     mesh = crear_mesh_lineas(lista)
@@ -318,20 +294,17 @@ class Visor3D:
             if any(actores_rayos.values()):
                 metadata = {
                     "Tipo": "LINESTRING",
-                    "Directos": len(rayos["directo"]),
-                    "Reflejados": len(rayos["reflejado"]),
-                    "Difractados": len(rayos["difractado"]),
-                    "Total": sum(len(lista) for lista in rayos.values()),
+                    "Directos": len(prepared["rayos"]["directo"]),
+                    "Reflejados": len(prepared["rayos"]["reflejado"]),
+                    "Difractados": len(prepared["rayos"]["difractado"]),
+                    "Total": sum(len(lista) for lista in prepared["rayos"].values()),
                 }
                 self.capas.append(Capa("LINESTRING", actores_rayos, sql_query, metadata=metadata))
 
-            # -------------------------
-            # Polígonos
-            # -------------------------
-            if polys:
+            if prepared["polys"]:
                 try:
                     build_polys_start = time.perf_counter()
-                    mesh = self._build_polygon_mesh(polys, clean=True)
+                    mesh = self._build_polygon_mesh(prepared["polys"], clean=True)
                     tiempos["construccion_poligonos"] += time.perf_counter() - build_polys_start
                     if mesh is not None:
                         actor = self.plotter.add_mesh(mesh, color="red", opacity=0.9)
@@ -347,13 +320,13 @@ class Visor3D:
                     if self.debug_3d:
                         traceback.print_exc()
 
-            # -------------------------
-            # Puntos
-            # -------------------------
-            if puntos:
+            if prepared["puntos"]:
                 try:
+                    build_points_start = time.perf_counter()
+                    puntos_poly = [pv.PolyData(pts) for pts in prepared["puntos"]]
+                    tiempos["construccion_puntos"] += time.perf_counter() - build_points_start
                     merge_points_start = time.perf_counter()
-                    mesh = self._merge_in_batches(puntos, clean=True)
+                    mesh = self._merge_in_batches(puntos_poly, clean=True)
                     tiempos["merge_puntos"] += time.perf_counter() - merge_points_start
                     if mesh is not None:
                         actor = self.plotter.add_mesh(mesh, color="green", point_size=10)
@@ -368,46 +341,70 @@ class Visor3D:
                     print("❌ ERROR creando puntos")
                     if self.debug_3d:
                         traceback.print_exc()
-
-            self._debug("\n========== FIN EJECUCION CONSULTA ==========")
-            summary["success"] = True
-            summary["stats"] = dict(stats)
-            summary["added_layers"] = len(self.capas) - capas_antes
-
         finally:
             self.plotter.enable_render = True
             self.plotter.render()
-            total_elapsed = time.perf_counter() - total_start
 
-            if self.performance_debug or self.debug_3d:
-                self._perf("\n========== RESUMEN RENDIMIENTO ==========")
-                self._perf(
-                    "Filas:", stats["filas"],
-                    "| Geometrías:", stats["geometrias"],
-                    "| Conos:", stats["conos"],
-                    "| Polígonos:", stats["polygons"],
-                    "| Líneas:", stats["linestrings"],
-                    "| Puntos:", stats["points"]
-                )
-                self._perf(
-                    f"SQL: {tiempos['sql']:.4f}s | "
-                    f"Parseo geoms: {tiempos['parseo_geometrias']:.4f}s | "
-                    f"Parseo conos: {tiempos['parseo_conos']:.4f}s"
-                )
-                self._perf(
-                    f"Build polys: {tiempos['construccion_poligonos']:.4f}s | "
-                    f"Build rays: {tiempos['construccion_rayos']:.4f}s | "
-                    f"Build points: {tiempos['construccion_puntos']:.4f}s | "
-                    f"Build cones: {tiempos['construccion_conos']:.4f}s"
-                )
-                self._perf(
-                    f"Merge polys: {tiempos['merge_poligonos']:.4f}s | "
-                    f"Merge points: {tiempos['merge_puntos']:.4f}s | "
-                    f"Merge cones: {tiempos['merge_conos']:.4f}s"
-                )
-                self._perf(f"Total: {total_elapsed:.4f}s")
-                summary["total_time"] = total_elapsed
+        summary = self._new_summary()
+        summary["success"] = True
+        summary["rows"] = stats["filas"]
+        summary["stats"] = dict(stats)
+        summary["added_layers"] = len(self.capas) - capas_antes
+        summary["total_time"] = time.perf_counter() - total_start
 
+        if self.performance_debug or self.debug_3d:
+            self._perf("\n========== RESUMEN RENDIMIENTO ==========")
+            self._perf(
+                "Filas:", stats["filas"],
+                "| Geometrías:", stats["geometrias"],
+                "| Conos:", stats["conos"],
+                "| Polígonos:", stats["polygons"],
+                "| Líneas:", stats["linestrings"],
+                "| Puntos:", stats["points"]
+            )
+            self._perf(
+                f"SQL: {tiempos['sql']:.4f}s | "
+                f"Parseo geoms: 0.0000s | "
+                f"Parseo conos: 0.0000s"
+            )
+            self._perf(
+                f"Build polys: {tiempos['construccion_poligonos']:.4f}s | "
+                f"Build rays: {tiempos['construccion_rayos']:.4f}s | "
+                f"Build points: {tiempos['construccion_puntos']:.4f}s | "
+                f"Build cones: {tiempos['construccion_conos']:.4f}s"
+            )
+            self._perf(
+                f"Merge polys: {tiempos['merge_poligonos']:.4f}s | "
+                f"Merge points: {tiempos['merge_puntos']:.4f}s | "
+                f"Merge cones: {tiempos['merge_conos']:.4f}s"
+            )
+            self._perf(f"Total: {summary['total_time']:.4f}s")
+
+        return summary
+
+    # ---------------------------------------------------
+    # CONSULTA PRINCIPAL
+    # ---------------------------------------------------
+    def ejecutar_consulta(self, sql_query: str, conn, sql_conos: str = None, height=10, resolution=60):
+        """
+        Ejecuta consultas SQL:
+        - sql_query: geometrías normales y conos
+        - sql_conos: reservado para compatibilidad
+        """
+        resultados, sql_elapsed, summary = self.ejecutar_sql(sql_query, conn)
+        if resultados is None:
+            print("❌ ERROR ejecutando query")
+            if summary["error"]:
+                print(summary["error"])
+            return summary
+
+        prepared, stats, parse_times = self.preparar_datos_consulta(resultados, height=height, resolution=resolution)
+        summary = self.aplicar_datos_preparados(prepared, sql_query, stats, sql_elapsed=sql_elapsed)
+        if self.performance_debug or self.debug_3d:
+            self._perf(
+                f"Parseo geoms (worker/main): {parse_times['parseo_geometrias']:.4f}s | "
+                f"Parseo conos (worker/main): {parse_times['parseo_conos']:.4f}s"
+            )
         return summary
 
     # ---------------------------------------------------

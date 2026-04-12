@@ -41,15 +41,17 @@ Instalación
 
     pip install -r requirements.txt
 
-3. Configurar la conexión a la base de datos en core/conexionBD.py:
+3. Configurar la conexión a la base de datos en `config.json`:
 
-    DB_CONFIG = {
-    "host": "host",
-    "port": xxxx,
-    "user": "user",
-    "password": "password",
-    "dbname": "name"
-  }
+    {
+      "database": {
+        "host": "host",
+        "port": 5432,
+        "user": "user",
+        "password": "password",
+        "dbname": "name"
+      }
+    }
 
 Ejecución
 ---------

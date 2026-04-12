@@ -4,9 +4,9 @@ from PySide6.QtWidgets import (
     QPushButton, QHBoxLayout, QTextEdit,
     QListWidget, QSlider, QCheckBox, QColorDialog,
     QGroupBox, QToolBar, QWidgetAction, QMenu, QFrame,
-    QListWidgetItem, QMessageBox, QLabel, QDoubleSpinBox
+    QListWidgetItem, QMessageBox, QLabel, QDoubleSpinBox, QToolButton, QInputDialog
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QObject, QThread, Signal
 from PySide6.QtGui import QIcon, QCursor, QAction
 from pyvistaqt import QtInteractor
 
@@ -14,6 +14,109 @@ from core.conexionBD import conectar_bd, cerrar_bd
 from core.historial_sql import HistorialConsultas
 from visualizacion.visor3D import Visor3D
 from interfaz.funciones_ui import FuncionesUI
+
+
+class LayerItemWidget(QWidget):
+    def __init__(self, main_window, title, visible=True):
+        super().__init__()
+        self.main_window = main_window
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(4, 2, 4, 2)
+
+        self.btn_visible = QToolButton()
+        self.btn_visible.clicked.connect(self._on_toggle_visibility)
+
+        self.btn_label = QPushButton(title)
+        self.btn_label.setFlat(True)
+        self.btn_label.setStyleSheet("text-align: left; padding: 2px 6px;")
+        self.btn_label.clicked.connect(self._on_select)
+
+        self.btn_menu = QToolButton()
+        self.btn_menu.setText("⋯")
+        self.btn_menu.clicked.connect(self._on_open_menu)
+
+        layout.addWidget(self.btn_visible)
+        layout.addWidget(self.btn_label, 1)
+        layout.addWidget(self.btn_menu)
+
+        self.set_visible(visible)
+
+    def _row(self):
+        return self.main_window.row_for_layer_widget(self)
+
+    def _on_select(self):
+        row = self._row()
+        if row >= 0:
+            self.main_window.lista_capas.setCurrentRow(row)
+
+    def _on_toggle_visibility(self):
+        row = self._row()
+        if row >= 0:
+            self.main_window.toggle_capa_por_indice(row)
+
+    def _on_open_menu(self):
+        row = self._row()
+        if row < 0:
+            return
+
+        self.main_window.lista_capas.setCurrentRow(row)
+
+        menu = QMenu(self)
+        visible = self.main_window.capa_visible(row)
+        action_toggle = menu.addAction("Ocultar capa" if visible else "Mostrar capa")
+        action_rename = menu.addAction("Renombrar capa")
+        action_delete = menu.addAction("Borrar capa")
+
+        accion = menu.exec(self.btn_menu.mapToGlobal(self.btn_menu.rect().bottomLeft()))
+        if accion == action_toggle:
+            self.main_window.toggle_capa_por_indice(row)
+        elif accion == action_rename:
+            self.main_window.renombrar_capa_por_indice(row)
+        elif accion == action_delete:
+            self.main_window.borrar_capa_por_indice(row)
+
+    def set_title(self, title):
+        self.btn_label.setText(title)
+
+    def set_visible(self, visible):
+        icono = self.main_window.icon_visible if visible else self.main_window.icon_oculto
+        self.btn_visible.setIcon(icono)
+        self.btn_visible.setToolTip("Ocultar capa" if visible else "Mostrar capa")
+
+
+class QueryWorker(QObject):
+    finished = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, visor, conn, sql, height):
+        super().__init__()
+        self.visor = visor
+        self.conn = conn
+        self.sql = sql
+        self.height = height
+
+    def run(self):
+        try:
+            resultados, sql_elapsed, summary = self.visor.ejecutar_sql(self.sql, self.conn)
+            if resultados is None:
+                self.finished.emit(summary)
+                return
+
+            prepared, stats, parse_times = self.visor.preparar_datos_consulta(
+                resultados,
+                height=self.height
+            )
+            self.finished.emit({
+                "summary": summary,
+                "prepared": prepared,
+                "stats": stats,
+                "sql": self.sql,
+                "sql_elapsed": sql_elapsed,
+                "parse_times": parse_times,
+            })
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 class MainWindow(QMainWindow):
@@ -117,9 +220,6 @@ class MainWindow(QMainWindow):
         self.action_vista_frontal = QAction("Vista frontal", self)
         self.action_vista_lateral = QAction("Vista lateral", self)
         self.action_zoom_capa = QAction("Zoom a capa seleccionada", self)
-        self.action_grid_scene = QAction("Rejilla escena completa", self)
-        self.action_grid_capa = QAction("Rejilla capa seleccionada", self)
-        self.action_hide_grid = QAction("Ocultar rejilla", self)
 
         self.menu_navegacion.addAction(self.action_reset_camera)
         self.menu_navegacion.addSeparator()
@@ -128,12 +228,22 @@ class MainWindow(QMainWindow):
         self.menu_navegacion.addAction(self.action_vista_lateral)
         self.menu_navegacion.addSeparator()
         self.menu_navegacion.addAction(self.action_zoom_capa)
-        self.menu_navegacion.addSeparator()
-        self.menu_navegacion.addAction(self.action_grid_scene)
-        self.menu_navegacion.addAction(self.action_grid_capa)
-        self.menu_navegacion.addAction(self.action_hide_grid)
 
         self.btn_navegacion.setMenu(self.menu_navegacion)
+
+        self.btn_medidas = QPushButton("Medidas ▼")
+        self.toolbar.addWidget(self.btn_medidas)
+
+        self.menu_medidas = QMenu()
+        self.action_grid_scene = QAction("Rejilla escena completa", self)
+        self.action_grid_capa = QAction("Rejilla capa seleccionada", self)
+        self.action_hide_grid = QAction("Ocultar rejilla", self)
+
+        self.menu_medidas.addAction(self.action_grid_scene)
+        self.menu_medidas.addAction(self.action_grid_capa)
+        self.menu_medidas.addAction(self.action_hide_grid)
+
+        self.btn_medidas.setMenu(self.menu_medidas)
 
         # =========================
         # LAYOUT SUPERIOR
@@ -158,10 +268,7 @@ class MainWindow(QMainWindow):
         layout_capas = QVBoxLayout()
 
         self.lista_capas = QListWidget()
-        self.btn_borrar = QPushButton("Borrar capa")
-
         layout_capas.addWidget(self.lista_capas)
-        layout_capas.addWidget(self.btn_borrar)
         grupo_capas.setLayout(layout_capas)
 
         grupo_historial = QGroupBox("Historial SQL")
@@ -217,6 +324,9 @@ class MainWindow(QMainWindow):
         self.conn = conectar_bd()
         self.visor = Visor3D(self.plotter, {"performance_debug": True})
         self.historial = HistorialConsultas()
+        self.query_thread = None
+        self.query_worker = None
+        self.query_en_curso = False
 
         self.visor.set_info_callback(self.mostrar_info)
 
@@ -232,18 +342,13 @@ class MainWindow(QMainWindow):
         # SEÑALES
         # =========================
         self.btn_ejecutar.clicked.connect(self.on_ejecutar)
-        self.btn_borrar.clicked.connect(lambda: self.funciones.borrar_capa(self.funciones.capa_seleccionada()))
         self.btn_borrar_historial.clicked.connect(self.on_borrar_consulta_historial)
         self.btn_limpiar_historial.clicked.connect(self.on_limpiar_historial)
-        self.action_borrar_capa_toolbar.triggered.connect(
-            lambda: self.funciones.borrar_capa(self.funciones.capa_seleccionada())
-        )
-        self.action_renombrar_capa.triggered.connect(
-            lambda: self.funciones.renombrar_capa(self.funciones.capa_seleccionada())
-        )
+        self.action_borrar_capa_toolbar.triggered.connect(self.on_borrar_capa_seleccionada)
+        self.action_renombrar_capa.triggered.connect(self.on_renombrar_capa_seleccionada)
         self.action_borrar_todas.triggered.connect(self.on_borrar_todas_capas)
-        self.action_ocultar_todas.triggered.connect(lambda: self.funciones.set_visibilidad_todas(False))
-        self.action_mostrar_todas.triggered.connect(lambda: self.funciones.set_visibilidad_todas(True))
+        self.action_ocultar_todas.triggered.connect(lambda: self.set_visibilidad_todas_capas(False))
+        self.action_mostrar_todas.triggered.connect(lambda: self.set_visibilidad_todas_capas(True))
         self.action_reset_camera.triggered.connect(self.visor.reset_camera)
         self.action_vista_superior.triggered.connect(self.visor.vista_superior)
         self.action_vista_frontal.triggered.connect(self.visor.vista_frontal)
@@ -253,7 +358,6 @@ class MainWindow(QMainWindow):
         self.action_grid_capa.triggered.connect(self.on_grid_capa_seleccionada)
         self.action_hide_grid.triggered.connect(self.visor.hide_grid)
 
-        self.lista_capas.itemClicked.connect(self.on_toggle_capa_click)
         self.lista_capas.itemSelectionChanged.connect(self.on_seleccionar_capa)
         self.lista_historial.itemClicked.connect(self.on_cargar_consulta_historial)
         self.lista_historial.itemDoubleClicked.connect(self.on_reejecutar_consulta_historial)
@@ -273,13 +377,6 @@ class MainWindow(QMainWindow):
     # =========================
     # EVENTOS
     # =========================
-    def on_toggle_capa_click(self, item):
-        rect = self.lista_capas.visualItemRect(item)
-        click_pos = self.lista_capas.mapFromGlobal(QCursor.pos())
-
-        if click_pos.x() - rect.x() <= 24:
-            self.funciones.toggle_capa_click(item)
-
     def on_filtrar(self):
         self.funciones.filtrar_rayos(
             self.chk_directo.isChecked(),
@@ -288,33 +385,80 @@ class MainWindow(QMainWindow):
         )
 
     def on_ejecutar(self):
+        if self.query_en_curso:
+            QMessageBox.information(self, "Consulta en curso", "Espera a que termine la consulta actual.")
+            return
+
         sql = self.sql_input.toPlainText()
         if not sql.strip():
             QMessageBox.warning(self, "Aviso", "La consulta SQL está vacía")
             return
 
-        capas_antes = len(self.visor.capas)
         longitud_conos = self.spin_longitud_conos.value()
+        self.query_en_curso = True
+        self.set_ui_running_state(True)
+        self.info_text.setText("Ejecutando consulta y preparando geometrías...")
 
-        resultado = self.visor.ejecutar_consulta(sql, self.conn, height=longitud_conos)
+        self.query_thread = QThread(self)
+        self.query_worker = QueryWorker(self.visor, self.conn, sql, longitud_conos)
+        self.query_worker.moveToThread(self.query_thread)
 
-        if not resultado.get("success"):
+        self.query_thread.started.connect(self.query_worker.run)
+        self.query_worker.finished.connect(self.on_query_worker_finished)
+        self.query_worker.failed.connect(self.on_query_worker_failed)
+        self.query_worker.finished.connect(self.query_thread.quit)
+        self.query_worker.failed.connect(self.query_thread.quit)
+        self.query_worker.finished.connect(self.query_worker.deleteLater)
+        self.query_worker.failed.connect(self.query_worker.deleteLater)
+        self.query_thread.finished.connect(self.query_thread.deleteLater)
+
+        self.query_thread.start()
+
+    def on_query_worker_finished(self, payload):
+        self.query_en_curso = False
+        self.set_ui_running_state(False)
+
+        if "summary" not in payload:
+            resultado = payload
             mensaje_error = resultado.get("error") or "No se pudo ejecutar la consulta."
             self.info_text.setText(f"Error SQL:\n{mensaje_error}")
             QMessageBox.critical(self, "Error en la consulta", mensaje_error)
             return
 
-        self.historial.agregar(sql)
+        capas_antes = len(self.visor.capas)
+        resultado = self.visor.aplicar_datos_preparados(
+            payload["prepared"],
+            payload["sql"],
+            payload["stats"],
+            sql_elapsed=payload["sql_elapsed"]
+        )
+
+        self.historial.agregar(payload["sql"])
         self.actualizar_lista_historial()
 
         for i in range(capas_antes, len(self.visor.capas)):
-            capa = self.visor.capas[i]
-            self.funciones.agregar_capa(
-                self.formatear_nombre_capa(capa, i + 1),
-                self.formatear_tooltip_capa(capa)
-            )
+            self.agregar_item_capa(self.visor.capas[i], i + 1)
 
         self.mostrar_resumen_consulta(resultado)
+        self.query_thread = None
+        self.query_worker = None
+
+    def on_query_worker_failed(self, mensaje):
+        self.query_en_curso = False
+        self.set_ui_running_state(False)
+        self.info_text.setText(f"Error interno:\n{mensaje}")
+        QMessageBox.critical(self, "Error interno", mensaje)
+        self.query_thread = None
+        self.query_worker = None
+
+    def set_ui_running_state(self, running):
+        self.btn_ejecutar.setEnabled(not running)
+        self.sql_input.setReadOnly(running)
+        self.btn_capas_toolbar.setEnabled(not running)
+        self.btn_visualizacion.setEnabled(not running)
+        self.btn_conos_keller.setEnabled(not running)
+        self.btn_navegacion.setEnabled(not running)
+        self.btn_medidas.setEnabled(not running)
 
     def mostrar_resumen_consulta(self, resultado):
         stats = resultado.get("stats", {})
@@ -461,6 +605,21 @@ class MainWindow(QMainWindow):
         if respuesta == QMessageBox.Yes:
             self.funciones.borrar_todas_capas()
             self.info_text.clear()
+            self.refrescar_titulos_capas()
+
+    def on_borrar_capa_seleccionada(self):
+        index = self.lista_capas.currentRow()
+        if index < 0:
+            QMessageBox.warning(self, "Aviso", "Selecciona una capa primero")
+            return
+        self.borrar_capa_por_indice(index)
+
+    def on_renombrar_capa_seleccionada(self):
+        index = self.lista_capas.currentRow()
+        if index < 0:
+            QMessageBox.warning(self, "Aviso", "Selecciona una capa primero")
+            return
+        self.renombrar_capa_por_indice(index)
 
     def on_zoom_capa_seleccionada(self):
         index = self.funciones.capa_seleccionada()
@@ -474,12 +633,95 @@ class MainWindow(QMainWindow):
         self.visor.show_grid_scene()
 
     def on_grid_capa_seleccionada(self):
-        index = self.funciones.capa_seleccionada()
-        if index is None:
+        index = self.lista_capas.currentRow()
+        if index < 0:
+            QMessageBox.warning(self, "Aviso", "Selecciona una capa primero")
             return
 
         if not self.visor.show_grid_capa(index):
             QMessageBox.information(self, "Navegación 3D", "No se pudo mostrar la rejilla para la capa seleccionada.")
+
+    def row_for_layer_widget(self, widget):
+        for index in range(self.lista_capas.count()):
+            item = self.lista_capas.item(index)
+            if self.lista_capas.itemWidget(item) is widget:
+                return index
+        return -1
+
+    def capa_visible(self, index):
+        if index < 0 or index >= self.lista_capas.count():
+            return False
+        item = self.lista_capas.item(index)
+        return bool(item.data(Qt.UserRole))
+
+    def agregar_item_capa(self, capa, numero):
+        item = QListWidgetItem()
+        item.setData(Qt.UserRole, True)
+        item.setToolTip(self.formatear_tooltip_capa(capa))
+        widget = LayerItemWidget(self, self.formatear_nombre_capa(capa, numero), visible=True)
+        item.setSizeHint(widget.sizeHint())
+        self.lista_capas.addItem(item)
+        self.lista_capas.setItemWidget(item, widget)
+
+    def refrescar_titulos_capas(self):
+        for index, capa in enumerate(self.visor.capas):
+            item = self.lista_capas.item(index)
+            if item is None:
+                continue
+            widget = self.lista_capas.itemWidget(item)
+            if widget is not None:
+                widget.set_title(self.formatear_nombre_capa(capa, index + 1))
+                widget.set_visible(capa.visible)
+            item.setToolTip(self.formatear_tooltip_capa(capa))
+
+    def toggle_capa_por_indice(self, index):
+        if index < 0 or index >= len(self.visor.capas):
+            return
+
+        self.visor.toggle_capa(index)
+        item = self.lista_capas.item(index)
+        widget = self.lista_capas.itemWidget(item)
+        visible = self.visor.capas[index].visible
+        if item is not None:
+            item.setData(Qt.UserRole, visible)
+        if widget is not None:
+            widget.set_visible(visible)
+
+    def renombrar_capa_por_indice(self, index):
+        if index < 0 or index >= self.lista_capas.count():
+            return
+
+        item = self.lista_capas.item(index)
+        widget = self.lista_capas.itemWidget(item)
+        nombre_actual = widget.btn_label.text() if widget is not None else self.formatear_nombre_capa(self.visor.capas[index], index + 1)
+        nuevo_nombre, ok = QInputDialog.getText(
+            self,
+            "Renombrar capa",
+            "Nuevo nombre de la capa:",
+            text=nombre_actual
+        )
+
+        if ok and nuevo_nombre.strip():
+            if widget is not None:
+                widget.set_title(nuevo_nombre.strip())
+
+    def borrar_capa_por_indice(self, index):
+        if index < 0 or index >= len(self.visor.capas):
+            return
+
+        self.funciones.borrar_capa(index)
+        self.refrescar_titulos_capas()
+
+    def set_visibilidad_todas_capas(self, visible):
+        self.funciones.set_visibilidad_todas(visible)
+
+        for index in range(self.lista_capas.count()):
+            item = self.lista_capas.item(index)
+            widget = self.lista_capas.itemWidget(item)
+            if item is not None:
+                item.setData(Qt.UserRole, visible)
+            if widget is not None:
+                widget.set_visible(visible)
 
     def mostrar_info(self, texto):
         self.info_text.setText(texto)
