@@ -24,6 +24,16 @@ class Visor3D:
         self.actor_info = {}
         self.info_callback = None
 
+        self._actor_to_layer = {}
+        self.inspection_enabled = False
+        self._inspect_last_point = None
+        self._inspect_count = 0
+        self._inspect_points = []  # list[dict]: {"pt": np.ndarray(3,), "layer": int|None}
+        self._inspect_segments = {}  # layer -> list[bool] for consecutive segments
+        self._inspect_actors = []
+        self.inspect_point_color = "white"
+        self.inspect_line_color = "white"
+
         self.db_config = db_config or {}
         self.debug_3d = bool(self.db_config.get("debug_3d", False))
         self.performance_debug = bool(self.db_config.get("performance_debug", False))
@@ -36,6 +46,277 @@ class Visor3D:
             show_message=False,
             use_actor=True
         )
+
+    def _register_layer_actors(self, layer_index):
+        if layer_index < 0 or layer_index >= len(self.capas):
+            return
+        capa = self.capas[layer_index]
+        if capa.tipo == "LINESTRING":
+            for actor in capa.actores.values():
+                if actor:
+                    self._actor_to_layer[actor] = layer_index
+        else:
+            if capa.actores:
+                self._actor_to_layer[capa.actores] = layer_index
+
+    def _find_layer_by_actor(self, actor):
+        if actor in self._actor_to_layer:
+            return self._actor_to_layer[actor]
+
+        for idx, capa in enumerate(self.capas):
+            if capa.tipo == "LINESTRING":
+                if any(a is actor for a in capa.actores.values()):
+                    self._actor_to_layer[actor] = idx
+                    return idx
+            else:
+                if capa.actores is actor:
+                    self._actor_to_layer[actor] = idx
+                    return idx
+        return None
+
+    def set_inspection_enabled(self, enabled: bool):
+        enabled = bool(enabled)
+        if enabled == self.inspection_enabled:
+            return
+
+        self.plotter.disable_picking()
+        if enabled:
+            # Only point picking while inspecting. This avoids conflicts with other pickers.
+            self.plotter.enable_point_picking(
+                callback=self._callback_inspect_point,
+                tolerance=0.03,
+                left_clicking=True,
+                show_message=False,
+                show_point=False,
+                clear_on_no_selection=False,
+                use_picker=True,
+            )
+        else:
+            # Restore actor info (right click) when exiting inspection mode.
+            self.plotter.enable_mesh_picking(
+                callback=self._callback_actor,
+                left_clicking=False,
+                show=False,
+                show_message=False,
+                use_actor=True
+            )
+
+        self.inspection_enabled = enabled
+
+    def clear_inspection(self):
+        for actor in list(self._inspect_actors):
+            try:
+                self.plotter.remove_actor(actor, render=False)
+            except Exception:
+                try:
+                    actor.SetVisibility(False)
+                except Exception:
+                    pass
+        self._inspect_actors.clear()
+        self._inspect_last_point = None
+        self._inspect_count = 0
+        self._inspect_points = []
+        self._inspect_segments = {}
+        self.plotter.render()
+
+    def clear_inspection_layer(self, layer_index):
+        self._inspect_points = [p for p in self._inspect_points if p.get("layer") != layer_index]
+        self._inspect_segments.pop(layer_index, None)
+        self._rebuild_inspection_overlay()
+        self.plotter.render()
+
+    def set_inspection_colors(self, point_color=None, line_color=None):
+        if point_color is not None:
+            self.inspect_point_color = point_color
+        if line_color is not None:
+            self.inspect_line_color = line_color
+        self._rebuild_inspection_overlay()
+        self.plotter.render()
+
+    def get_inspection_points_for_layer(self, layer_index):
+        pts = [p["pt"] for p in self._inspect_points if p.get("layer") == layer_index]
+        return pts
+
+    def get_inspection_segments_for_layer(self, layer_index):
+        points = self.get_inspection_points_for_layer(layer_index)
+        segs = self._inspect_segments.get(layer_index)
+        if segs is None:
+            segs = [True] * max(0, len(points) - 1)
+            self._inspect_segments[layer_index] = segs
+        # Normalize length
+        need = max(0, len(points) - 1)
+        if len(segs) < need:
+            segs.extend([True] * (need - len(segs)))
+        elif len(segs) > need:
+            del segs[need:]
+        return segs
+
+    def set_inspection_segment_enabled(self, layer_index, segment_index, enabled):
+        segs = self.get_inspection_segments_for_layer(layer_index)
+        if segment_index < 0 or segment_index >= len(segs):
+            return False
+        segs[segment_index] = bool(enabled)
+        self._rebuild_inspection_overlay()
+        self.plotter.render()
+        return True
+
+    def _inspection_eps(self):
+        try:
+            b = self.plotter.bounds
+            if b is None:
+                return 1e-6
+            dx = float(b[1] - b[0])
+            dy = float(b[3] - b[2])
+            dz = float(b[5] - b[4])
+            diag = float(np.sqrt(dx * dx + dy * dy + dz * dz))
+            if diag <= 0:
+                return 1e-6
+            return max(1e-6, 0.01 * diag)
+        except Exception:
+            return 1e-6
+
+    def _rebuild_inspection_overlay(self):
+        # Clear current overlay actors
+        for actor in list(self._inspect_actors):
+            try:
+                self.plotter.remove_actor(actor, render=False)
+            except Exception:
+                try:
+                    actor.SetVisibility(False)
+                except Exception:
+                    pass
+        self._inspect_actors.clear()
+
+        # Group points by layer, keep insertion order
+        by_layer = {}
+        for entry in self._inspect_points:
+            layer = entry.get("layer")
+            by_layer.setdefault(layer, []).append(entry["pt"])
+
+        for layer, pts in by_layer.items():
+            if layer is None:
+                layer_label_prefix = "P"
+            else:
+                layer_label_prefix = f"L{layer + 1}-P"
+
+            segs = self.get_inspection_segments_for_layer(layer) if layer is not None else [True] * max(0, len(pts) - 1)
+
+            last_pt = None
+            for idx, pt in enumerate(pts, start=1):
+                label = f"{layer_label_prefix}{idx}"
+
+                try:
+                    marker_actor = self.plotter.add_mesh(
+                        pv.PolyData(np.array(pt, dtype=float).reshape(1, 3)),
+                        color=self.inspect_point_color,
+                        point_size=12,
+                        render_points_as_spheres=True
+                    )
+                    self._inspect_actors.append(marker_actor)
+                except Exception:
+                    pass
+
+                try:
+                    label_actor = self.plotter.add_point_labels(
+                        [pt],
+                        [label],
+                        font_size=14,
+                        text_color="white",
+                        point_size=0,
+                        shape_opacity=0.25
+                    )
+                    self._inspect_actors.append(label_actor)
+                except Exception:
+                    pass
+
+                if last_pt is not None:
+                    seg_index = idx - 2
+                    enabled = True
+                    if layer is not None and seg_index < len(segs):
+                        enabled = bool(segs[seg_index])
+
+                    if enabled:
+                        distancia = float(np.linalg.norm(np.array(pt, dtype=float) - np.array(last_pt, dtype=float)))
+                        try:
+                            line_actor = self.plotter.add_mesh(
+                                pv.Line(last_pt, pt),
+                                color=self.inspect_line_color,
+                                line_width=3
+                            )
+                            self._inspect_actors.append(line_actor)
+                        except Exception:
+                            pass
+
+                        try:
+                            mid = (np.array(last_pt, dtype=float) + np.array(pt, dtype=float)) / 2.0
+                            dist_label_actor = self.plotter.add_point_labels(
+                                [mid],
+                                [f"d={distancia:.3f}"],
+                                font_size=14,
+                                text_color="white",
+                                point_size=0,
+                                shape_opacity=0.25
+                            )
+                            self._inspect_actors.append(dist_label_actor)
+                        except Exception:
+                            pass
+
+                last_pt = pt
+
+    def _callback_inspect_point(self, picked_point, picker=None):
+        if picked_point is None:
+            return
+
+        pt = np.array(picked_point, dtype=float)
+        actor = None
+        if picker is not None:
+            try:
+                actor = picker.GetActor()
+            except Exception:
+                actor = None
+        if actor is None:
+            actor = getattr(self.plotter, "picked_actor", None)
+        layer_index = self._find_layer_by_actor(actor) if actor is not None else None
+
+        # If clicking near an existing inspection point (any layer), delete it.
+        eps = self._inspection_eps()
+        if self._inspect_points:
+            dists = [float(np.linalg.norm(np.array(p["pt"], dtype=float) - pt)) for p in self._inspect_points]
+            min_idx = int(np.argmin(dists))
+            if dists[min_idx] <= eps:
+                removed = self._inspect_points.pop(min_idx)
+                removed_layer = removed.get("layer")
+                if removed_layer in self._inspect_segments:
+                    # normalize segments length after removal
+                    self.get_inspection_segments_for_layer(removed_layer)
+                self._rebuild_inspection_overlay()
+                self.plotter.render()
+                self._log("INSPECCIÓN\nPunto eliminado")
+                return
+
+        # Otherwise add point and rebuild overlay
+        self._inspect_points.append({"pt": pt, "layer": layer_index})
+        if layer_index is not None:
+            self.get_inspection_segments_for_layer(layer_index)
+        self._rebuild_inspection_overlay()
+
+        self.plotter.render()
+
+        capa_txt = f"{layer_index + 1}" if layer_index is not None else "N/D"
+        actor_tipo = None
+        if actor is not None and actor in self.actor_info:
+            actor_tipo = self.actor_info[actor].get("Tipo")
+        if actor_tipo is None and layer_index is not None:
+            actor_tipo = self.capas[layer_index].tipo
+        actor_tipo = actor_tipo or "N/D"
+
+        msg = (
+            "INSPECCIÓN\n"
+            f"Capa: {capa_txt}\n"
+            f"Tipo: {actor_tipo}\n"
+            f"Punto: ({pt[0]:.6f}, {pt[1]:.6f}, {pt[2]:.6f})"
+        )
+        self._log(msg)
 
     # ---------------------------------------------------
     # UTILIDADES INTERNAS
@@ -265,6 +546,7 @@ class Visor3D:
                         }
                         self.actor_info[actor] = metadata
                         self.capas.append(Capa("CONE", actor, sql_query, metadata=metadata))
+                        self._register_layer_actors(len(self.capas) - 1)
                 except Exception:
                     print("❌ ERROR uniendo todos los conos")
                     if self.debug_3d:
@@ -300,6 +582,7 @@ class Visor3D:
                     "Total": sum(len(lista) for lista in prepared["rayos"].values()),
                 }
                 self.capas.append(Capa("LINESTRING", actores_rayos, sql_query, metadata=metadata))
+                self._register_layer_actors(len(self.capas) - 1)
 
             if prepared["polys"]:
                 try:
@@ -315,6 +598,7 @@ class Visor3D:
                         }
                         self.actor_info[actor] = metadata
                         self.capas.append(Capa("POLYGON", actor, sql_query, metadata=metadata))
+                        self._register_layer_actors(len(self.capas) - 1)
                 except Exception:
                     print("❌ ERROR creando polígonos")
                     if self.debug_3d:
@@ -337,6 +621,7 @@ class Visor3D:
                         }
                         self.actor_info[actor] = metadata
                         self.capas.append(Capa("POINT", actor, sql_query, metadata=metadata))
+                        self._register_layer_actors(len(self.capas) - 1)
                 except Exception:
                     print("❌ ERROR creando puntos")
                     if self.debug_3d:

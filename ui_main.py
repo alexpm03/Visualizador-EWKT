@@ -4,7 +4,9 @@ from PySide6.QtWidgets import (
     QPushButton, QHBoxLayout, QTextEdit,
     QListWidget, QSlider, QCheckBox, QColorDialog,
     QGroupBox, QToolBar, QWidgetAction, QMenu, QFrame,
-    QListWidgetItem, QMessageBox, QLabel, QDoubleSpinBox, QToolButton, QInputDialog
+    QListWidgetItem, QMessageBox, QLabel, QDoubleSpinBox, QToolButton, QInputDialog,
+    QDockWidget, QPlainTextEdit, QTableWidget, QTableWidgetItem, QAbstractItemView, QHeaderView,
+    QSplitter
 )
 from PySide6.QtCore import Qt, QObject, QThread, Signal
 from PySide6.QtGui import QIcon, QCursor, QAction
@@ -238,18 +240,40 @@ class MainWindow(QMainWindow):
         self.action_grid_scene = QAction("Rejilla escena completa", self)
         self.action_grid_capa = QAction("Rejilla capa seleccionada", self)
         self.action_hide_grid = QAction("Ocultar rejilla", self)
+        self.action_inspeccion = QAction("Modo inspección", self)
+        self.action_inspeccion.setCheckable(True)
+        self.action_limpiar_mediciones = QAction("Limpiar mediciones", self)
 
         self.menu_medidas.addAction(self.action_grid_scene)
         self.menu_medidas.addAction(self.action_grid_capa)
         self.menu_medidas.addAction(self.action_hide_grid)
+        self.menu_medidas.addSeparator()
+        self.menu_medidas.addAction(self.action_inspeccion)
+        self.menu_medidas.addAction(self.action_limpiar_mediciones)
 
         self.btn_medidas.setMenu(self.menu_medidas)
 
+        self.action_toggle_detalles = QAction("Detalles capa", self)
+        self.action_toggle_detalles.setCheckable(True)
+        self.action_toggle_detalles.setChecked(False)
+        self.toolbar.addAction(self.action_toggle_detalles)
+
+        self.action_toggle_detalles_puntos = QAction("Detalles puntos", self)
+        self.action_toggle_detalles_puntos.setCheckable(True)
+        self.action_toggle_detalles_puntos.setChecked(False)
+        self.toolbar.addAction(self.action_toggle_detalles_puntos)
+
         # =========================
-        # LAYOUT SUPERIOR
+        # SPLITTER PRINCIPAL (VISOR + LOG)
         # =========================
-        self.top_layout = QHBoxLayout()
-        self.main_layout.addLayout(self.top_layout)
+        self.main_splitter = QSplitter(Qt.Vertical)
+        self.main_layout.addWidget(self.main_splitter)
+
+        # Contenedor superior (panel izquierdo + visor)
+        self.top_container = QWidget()
+        self.top_layout = QHBoxLayout(self.top_container)
+        self.top_layout.setContentsMargins(0, 0, 0, 0)
+        self.main_splitter.addWidget(self.top_container)
 
         # ---------- IZQUIERDA ----------
         self.left_panel = QVBoxLayout()
@@ -302,6 +326,11 @@ class MainWindow(QMainWindow):
         # sliders
         self.slider_cam_z = QSlider(Qt.Vertical)
         self.slider_cam_x = QSlider(Qt.Horizontal)
+        # Centered sliders so you can move both directions from the default viewpoint.
+        self.slider_cam_x.setRange(-500, 500)
+        self.slider_cam_z.setRange(-500, 500)
+        self.slider_cam_x.setValue(0)
+        self.slider_cam_z.setValue(0)
 
         h_layout.addWidget(self.plotter)
         h_layout.addWidget(self.slider_cam_z)
@@ -312,11 +341,99 @@ class MainWindow(QMainWindow):
         self.top_layout.addWidget(self.plotter_frame, 3)
 
         # =========================
-        # INFO
+        # INFO (LOG INFERIOR)
         # =========================
         self.info_text = QTextEdit()
         self.info_text.setReadOnly(True)
-        self.main_layout.addWidget(self.info_text)
+        self.main_splitter.addWidget(self.info_text)
+        self.main_splitter.setStretchFactor(0, 4)
+        self.main_splitter.setStretchFactor(1, 1)
+        self.main_splitter.setSizes([750, 250])
+
+        # =========================
+        # DETALLES DE CAPA (DOCK)
+        # =========================
+        self.dock_detalles = QDockWidget("Detalles de capa", self)
+        self.dock_detalles.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
+        self.dock_detalles.setFeatures(
+            QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable | QDockWidget.DockWidgetClosable
+        )
+
+        detalles_widget = QWidget()
+        detalles_layout = QVBoxLayout(detalles_widget)
+        detalles_layout.setContentsMargins(8, 8, 8, 8)
+
+        detalles_layout.addWidget(QLabel("Propiedades"))
+        self.detalles_table = QTableWidget(0, 2)
+        self.detalles_table.setHorizontalHeaderLabels(["Campo", "Valor"])
+        self.detalles_table.verticalHeader().setVisible(False)
+        self.detalles_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.detalles_table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.detalles_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.detalles_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        detalles_layout.addWidget(self.detalles_table, 2)
+
+        detalles_layout.addWidget(QLabel("SQL"))
+        self.detalles_sql = QPlainTextEdit()
+        self.detalles_sql.setReadOnly(True)
+        detalles_layout.addWidget(self.detalles_sql, 1)
+
+        self.dock_detalles.setWidget(detalles_widget)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.dock_detalles)
+        self.dock_detalles.setMinimumWidth(280)
+        self.dock_detalles.hide()
+        self.dock_detalles.visibilityChanged.connect(self.on_detalles_visibility_changed)
+
+        # =========================
+        # DETALLES DE PUNTOS (DOCK)
+        # =========================
+        self.dock_detalles_puntos = QDockWidget("Detalles de puntos", self)
+        self.dock_detalles_puntos.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
+        self.dock_detalles_puntos.setFeatures(
+            QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable | QDockWidget.DockWidgetClosable
+        )
+
+        puntos_widget = QWidget()
+        puntos_layout = QVBoxLayout(puntos_widget)
+        puntos_layout.setContentsMargins(8, 8, 8, 8)
+
+        puntos_layout.addWidget(QLabel("Puntos (de la capa seleccionada)"))
+        self.btn_refrescar_puntos = QPushButton("Refrescar")
+        puntos_layout.addWidget(self.btn_refrescar_puntos)
+
+        self.detalles_points_table = QTableWidget(0, 4)
+        self.detalles_points_table.setHorizontalHeaderLabels(["#", "X", "Y", "Z"])
+        self.detalles_points_table.verticalHeader().setVisible(False)
+        self.detalles_points_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.detalles_points_table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.detalles_points_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.detalles_points_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.detalles_points_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.detalles_points_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
+        puntos_layout.addWidget(self.detalles_points_table, 1)
+
+        puntos_layout.addWidget(QLabel("Uniones (por defecto: todo unido)"))
+        self.detalles_segments_table = QTableWidget(0, 3)
+        self.detalles_segments_table.setHorizontalHeaderLabels(["De", "A", "Unir"])
+        self.detalles_segments_table.verticalHeader().setVisible(False)
+        self.detalles_segments_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.detalles_segments_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.detalles_segments_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.detalles_segments_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        puntos_layout.addWidget(self.detalles_segments_table, 1)
+
+        colors_row = QHBoxLayout()
+        self.btn_color_puntos = QPushButton("Color puntos")
+        self.btn_color_lineas = QPushButton("Color líneas")
+        colors_row.addWidget(self.btn_color_puntos)
+        colors_row.addWidget(self.btn_color_lineas)
+        puntos_layout.addLayout(colors_row)
+
+        self.dock_detalles_puntos.setWidget(puntos_widget)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.dock_detalles_puntos)
+        self.dock_detalles_puntos.setMinimumWidth(320)
+        self.dock_detalles_puntos.hide()
+        self.dock_detalles_puntos.visibilityChanged.connect(self.on_detalles_puntos_visibility_changed)
 
         # =========================
         # BACKEND
@@ -357,6 +474,13 @@ class MainWindow(QMainWindow):
         self.action_grid_scene.triggered.connect(self.on_grid_scene)
         self.action_grid_capa.triggered.connect(self.on_grid_capa_seleccionada)
         self.action_hide_grid.triggered.connect(self.visor.hide_grid)
+        self.action_inspeccion.toggled.connect(self.on_toggle_inspeccion)
+        self.action_limpiar_mediciones.triggered.connect(self.on_limpiar_mediciones)
+        self.action_toggle_detalles.triggered.connect(self.on_toggle_detalles)
+        self.action_toggle_detalles_puntos.triggered.connect(self.on_toggle_detalles_puntos)
+        self.btn_color_puntos.clicked.connect(self.on_color_puntos_inspeccion)
+        self.btn_color_lineas.clicked.connect(self.on_color_lineas_inspeccion)
+        self.btn_refrescar_puntos.clicked.connect(self.on_refrescar_puntos)
 
         self.lista_capas.itemSelectionChanged.connect(self.on_seleccionar_capa)
         self.lista_historial.itemClicked.connect(self.on_cargar_consulta_historial)
@@ -530,25 +654,144 @@ class MainWindow(QMainWindow):
     def on_seleccionar_capa(self):
         index = self.lista_capas.currentRow()
         if index < 0 or index >= len(self.visor.capas):
+            self.actualizar_detalles_capa(None)
+            self.actualizar_detalles_puntos(None)
+            return
+
+        self.actualizar_detalles_capa(index)
+        self.actualizar_detalles_puntos(index)
+        self.statusBar().showMessage(f"Capa seleccionada: {index + 1}", 2000)
+
+    def actualizar_detalles_capa(self, index):
+        if index is None:
+            self.detalles_table.setRowCount(0)
+            self.detalles_sql.setPlainText("")
             return
 
         capa = self.visor.capas[index]
         metadata = capa.metadata or {}
 
-        lineas = [
-            f"Capa seleccionada: {index + 1}",
-            f"Tipo: {metadata.get('Tipo', capa.tipo)}",
-        ]
+        rows = []
+        rows.append(("Capa", str(index + 1)))
+        rows.append(("Tipo", str(metadata.get("Tipo", capa.tipo))))
+        rows.append(("Visible", "Sí" if capa.visible else "No"))
 
         for clave, valor in metadata.items():
             if clave == "Tipo":
                 continue
-            lineas.append(f"{clave}: {valor}")
+            rows.append((str(clave), str(valor)))
 
-        if capa.sql:
-            lineas.extend(["", "SQL de origen:", capa.sql])
+        self.detalles_table.setRowCount(len(rows))
+        for r, (k, v) in enumerate(rows):
+            self.detalles_table.setItem(r, 0, QTableWidgetItem(k))
+            self.detalles_table.setItem(r, 1, QTableWidgetItem(v))
 
-        self.info_text.setText("\n".join(lineas))
+        self.detalles_sql.setPlainText(capa.sql or "")
+
+    def actualizar_detalles_puntos(self, index):
+        if index is None:
+            self.detalles_points_table.setRowCount(0)
+            self.detalles_segments_table.setRowCount(0)
+            return
+        self.actualizar_inspeccion_capa(index)
+
+    def actualizar_inspeccion_capa(self, index):
+        pts = self.visor.get_inspection_points_for_layer(index)
+        segs = self.visor.get_inspection_segments_for_layer(index)
+
+        self.detalles_points_table.setRowCount(len(pts))
+        for i, p in enumerate(pts, start=1):
+            self.detalles_points_table.setItem(i - 1, 0, QTableWidgetItem(str(i)))
+            self.detalles_points_table.setItem(i - 1, 1, QTableWidgetItem(f"{float(p[0]):.6f}"))
+            self.detalles_points_table.setItem(i - 1, 2, QTableWidgetItem(f"{float(p[1]):.6f}"))
+            self.detalles_points_table.setItem(i - 1, 3, QTableWidgetItem(f"{float(p[2]):.6f}"))
+
+        # Segments table: consecutive segments between point i and i+1
+        self.detalles_segments_table.blockSignals(True)
+        self.detalles_segments_table.setRowCount(max(0, len(pts) - 1))
+        for i in range(max(0, len(pts) - 1)):
+            self.detalles_segments_table.setItem(i, 0, QTableWidgetItem(str(i + 1)))
+            self.detalles_segments_table.setItem(i, 1, QTableWidgetItem(str(i + 2)))
+            item = QTableWidgetItem("")
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked if segs[i] else Qt.Unchecked)
+            self.detalles_segments_table.setItem(i, 2, item)
+        self.detalles_segments_table.blockSignals(False)
+
+        # Connect change handler once (idempotent)
+        try:
+            self.detalles_segments_table.itemChanged.disconnect(self.on_segments_item_changed)
+        except Exception:
+            pass
+        self.detalles_segments_table.itemChanged.connect(self.on_segments_item_changed)
+
+    def on_segments_item_changed(self, item):
+        # Column 2 holds the checkbox.
+        if item.column() != 2:
+            return
+        layer_index = self.lista_capas.currentRow()
+        if layer_index < 0 or layer_index >= len(self.visor.capas):
+            return
+        segment_index = item.row()
+        enabled = item.checkState() == Qt.Checked
+        self.visor.set_inspection_segment_enabled(layer_index, segment_index, enabled)
+
+    def _qcolor_to_pyvista(self, qcolor):
+        return (qcolor.red() / 255.0, qcolor.green() / 255.0, qcolor.blue() / 255.0)
+
+    def on_color_puntos_inspeccion(self):
+        color = QColorDialog.getColor(parent=self)
+        if color.isValid():
+            self.visor.set_inspection_colors(point_color=self._qcolor_to_pyvista(color))
+
+    def on_color_lineas_inspeccion(self):
+        color = QColorDialog.getColor(parent=self)
+        if color.isValid():
+            self.visor.set_inspection_colors(line_color=self._qcolor_to_pyvista(color))
+
+    def on_refrescar_puntos(self):
+        index = self.lista_capas.currentRow()
+        if index < 0 or index >= len(self.visor.capas):
+            QMessageBox.information(self, "Detalles puntos", "Selecciona una capa primero.")
+            return
+        self.actualizar_detalles_puntos(index)
+
+    def ensure_detalles_docked(self):
+        if self.dock_detalles.isFloating():
+            self.dock_detalles.setFloating(False)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.dock_detalles)
+
+    def on_toggle_detalles(self, checked):
+        if checked:
+            self.ensure_detalles_docked()
+            self.dock_detalles.show()
+            self.dock_detalles.raise_()
+        else:
+            self.dock_detalles.hide()
+
+    def on_detalles_visibility_changed(self, visible):
+        # Si el usuario cierra el dock con la X, actualizamos el toggle del toolbar.
+        self.action_toggle_detalles.blockSignals(True)
+        self.action_toggle_detalles.setChecked(visible)
+        self.action_toggle_detalles.blockSignals(False)
+
+    def ensure_detalles_puntos_docked(self):
+        if self.dock_detalles_puntos.isFloating():
+            self.dock_detalles_puntos.setFloating(False)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.dock_detalles_puntos)
+
+    def on_toggle_detalles_puntos(self, checked):
+        if checked:
+            self.ensure_detalles_puntos_docked()
+            self.dock_detalles_puntos.show()
+            self.dock_detalles_puntos.raise_()
+        else:
+            self.dock_detalles_puntos.hide()
+
+    def on_detalles_puntos_visibility_changed(self, visible):
+        self.action_toggle_detalles_puntos.blockSignals(True)
+        self.action_toggle_detalles_puntos.setChecked(visible)
+        self.action_toggle_detalles_puntos.blockSignals(False)
 
     def actualizar_lista_historial(self):
         self.lista_historial.clear()
@@ -640,6 +883,17 @@ class MainWindow(QMainWindow):
 
         if not self.visor.show_grid_capa(index):
             QMessageBox.information(self, "Navegación 3D", "No se pudo mostrar la rejilla para la capa seleccionada.")
+
+    def on_toggle_inspeccion(self, enabled):
+        self.visor.set_inspection_enabled(enabled)
+        self.statusBar().showMessage(
+            "Modo inspección activado (click izquierdo)" if enabled else "Modo inspección desactivado",
+            3000
+        )
+
+    def on_limpiar_mediciones(self):
+        self.visor.clear_inspection()
+        self.statusBar().showMessage("Mediciones limpiadas", 2000)
 
     def row_for_layer_widget(self, widget):
         for index in range(self.lista_capas.count()):

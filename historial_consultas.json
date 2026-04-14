@@ -1,6 +1,74 @@
 [
   {
     "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-14 13:21:54"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
+    "timestamp": "2026-04-14 13:21:27"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-14 13:20:23"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
+    "timestamp": "2026-04-14 13:12:19"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-14 13:06:05"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
+    "timestamp": "2026-04-14 13:02:47"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
+    "timestamp": "2026-04-14 12:57:10"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-14 12:53:18"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
+    "timestamp": "2026-04-14 12:51:25"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-14 12:42:49"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-14 12:42:49"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-14 12:42:47"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-14 12:42:46"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
+    "timestamp": "2026-04-14 12:42:45"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-14 12:42:32"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
+    "timestamp": "2026-04-14 12:40:16"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-14 12:39:45"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
     "timestamp": "2026-04-12 17:51:13"
   },
   {
