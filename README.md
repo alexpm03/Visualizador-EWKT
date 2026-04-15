@@ -11,9 +11,15 @@ generados mediante consultas SQL a una base de datos PostGIS. El visor permite:
 - Activar o desactivar cada tipo de rayo mediante filtros.
 - Cambiar color y opacidad de las capas.
 - Gestionar múltiples capas de visualización.
+- Historial de consultas
 - Eliminar capas
 - click derecho sobre geometrias para ver informacion
 - doble click en capa para ocultar capa
+- configurar la longitud de conos de keller
+- Manejo de la camara con distintas configuraciones como centrar o uso de distintas vistas
+- ventanas auxiliares de detalles de cada capa o de los puntos representados sobre cada capa
+- Heramienta de representacion de angulo y puntos sobre superficies
+
   
 Requisitos
 ----------
@@ -71,6 +77,13 @@ Uso del visor
     - Botón "Color" -> cambiar color.
     - Slider -> ajustar opacidad.
 
+Uso de Modo inspeccion
+-------------
+En el modo inspeccion podemos seleccionar puntos con el click izq en los puntos de la figura seleccionada, estos puntos se unen automaticamente y adquieren nombres por defecto, musntrasn la sitancia en varias dimensiones de punto a punto, si volvermos a clickar sobre un punto este se eliminara automaticamnte. Una vez hayamos terminado con el modo inspeccion podremos modificar el color de puntos y lineas, añadir nuevas conexiones entre pnutos como nosotros decidamos. podemos centrar la camara en punto acceder a sus coordenadas y cambiar su nombre.
+
+Uso de Modo angulo
+-------------
+En el modo angulo podemos usar las conexiones ya creadas entre puntos en el modo inspeccion para calcular el angulo entre 3 puntos, de manera que al seleccionar 3 puntos en el visor obtendremos el angulo del segundo punto (vertice) estas medidas quedan representadas en la tabla de angulos de la ventana auxiliar de detalles puntos.
 
 Autor
 -----

@@ -934,6 +934,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Ángulo", "Selecciona un ángulo en la tabla primero.")
             return
         self.visor.delete_angle(layer_index, row)
+        self.visor.rebuild_inspection_overlay()
         self.actualizar_detalles_puntos(layer_index)
     
 

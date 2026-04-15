@@ -239,16 +239,22 @@ class Visor3D:
         return list(self._angles_by_layer.get(layer_index, []))
 
     def delete_angle(self, layer_index, angle_index):
+        """Elimina un ángulo específico de forma segura"""
         angles = self._angles_by_layer.get(layer_index, [])
         if angle_index < 0 or angle_index >= len(angles):
             return False
+    
         angles.pop(angle_index)
         self._angles_by_layer[layer_index] = angles
+        
+        # Reconstruye visualización
         self._rebuild_angles_overlay()
         self.plotter.render()
         return True
-
+ 
     def _rebuild_angles_overlay(self):
+        """Reconstruye ángulos con validación robusta de índices"""
+        # Limpia actores de ángulos
         for actor in list(self._angle_actors):
             try:
                 self.plotter.remove_actor(actor, render=False)
@@ -258,21 +264,53 @@ class Visor3D:
                 except Exception:
                     pass
         self._angle_actors.clear()
-
+    
+        # Reconstruye cada ángulo
         for layer_index, angles in self._angles_by_layer.items():
             pts = self.get_inspection_points_for_layer(layer_index)
+            n_pts = len(pts)
+            
             if not pts:
                 continue
+            
+            # Filtra ángulos inválidos en vivo
+            valid_angles = []
             for ang in angles:
                 a, b, c = ang["a"], ang["b"], ang["c"]
-                if any(i < 0 or i >= len(pts) for i in (a, b, c)):
+                
+                # ✅ VALIDACIÓN: Si índices fuera de rango, salta
+                if not (0 <= a < n_pts and 0 <= b < n_pts and 0 <= c < n_pts):
                     continue
-                pA, pB, pC = np.array(pts[a], dtype=float), np.array(pts[b], dtype=float), np.array(pts[c], dtype=float)
+                
+                valid_angles.append(ang)
+                pA = np.array(pts[a], dtype=float)
+                pB = np.array(pts[b], dtype=float)
+                pC = np.array(pts[c], dtype=float)
+                
+                # Dibuja líneas del ángulo
                 try:
-                    self._angle_actors.append(self.plotter.add_mesh(pv.Line(pB, pA), color="orange", line_width=4))
-                    self._angle_actors.append(self.plotter.add_mesh(pv.Line(pB, pC), color="orange", line_width=4))
-                except Exception:
-                    pass
+                    actor1 = self.plotter.add_mesh(
+                        pv.Line(pB, pA),
+                        color="orange",
+                        line_width=4,
+                        render=False
+                    )
+                    self._angle_actors.append(actor1)
+                except Exception as e:
+                    self._debug(f"Error dibujando línea B-A: {e}")
+                
+                try:
+                    actor2 = self.plotter.add_mesh(
+                        pv.Line(pB, pC),
+                        color="orange",
+                        line_width=4,
+                        render=False
+                    )
+                    self._angle_actors.append(actor2)
+                except Exception as e:
+                    self._debug(f"Error dibujando línea B-C: {e}")
+                
+                # Label del ángulo
                 try:
                     label_actor = self.plotter.add_point_labels(
                         [pB],
@@ -280,11 +318,40 @@ class Visor3D:
                         font_size=14,
                         text_color="white",
                         point_size=0,
-                        shape_opacity=0.25
+                        shape_opacity=0.25,
+                        render=False
                     )
                     self._angle_actors.append(label_actor)
-                except Exception:
-                    pass
+                except Exception as e:
+                    self._debug(f"Error dibujando label: {e}")
+            
+            # Actualiza lista de ángulos válidos
+            self._angles_by_layer[layer_index] = valid_angles
+    
+    def validate_inspection_state(self):
+        """
+        Valida que el estado interno sea consistente.
+        Útil para debugging.
+        """
+        issues = []
+        
+        for layer_index, angles in self._angles_by_layer.items():
+            pts = self.get_inspection_points_for_layer(layer_index)
+            n_pts = len(pts)
+            
+            invalid_count = 0
+            for ang in angles:
+                a, b, c = ang["a"], ang["b"], ang["c"]
+                if not (0 <= a < n_pts and 0 <= b < n_pts and 0 <= c < n_pts):
+                    invalid_count += 1
+            
+            if invalid_count > 0:
+                issues.append(
+                    f"Capa {layer_index}: {invalid_count} ángulos con índices inválidos "
+                    f"(puntos: {n_pts})"
+                )
+        
+        return issues
 
     def create_angle(self, layer_index, a_idx, b_idx, c_idx):
         pts = self.get_inspection_points_for_layer(layer_index)
@@ -337,6 +404,8 @@ class Visor3D:
     
 
     def clear_inspection(self):
+        """Limpia COMPLETAMENTE todos los puntos, segmentos, ángulos y visualización"""
+        # Limpia visualización de puntos/líneas
         for actor in list(self._inspect_actors):
             try:
                 self.plotter.remove_actor(actor, render=False)
@@ -346,18 +415,43 @@ class Visor3D:
                 except Exception:
                     pass
         self._inspect_actors.clear()
+        
+        # Limpia visualización de ángulos
+        for actor in list(self._angle_actors):
+            try:
+                self.plotter.remove_actor(actor, render=False)
+            except Exception:
+                try:
+                    actor.SetVisibility(False)
+                except Exception:
+                    pass
+        self._angle_actors.clear()
+        
+        # Limpia estado
         self._inspect_last_point = None
         self._inspect_count = 0
         self._inspect_points = []
         self._inspect_segments = {}
         self._inspect_extra_edges = {}
+        self._angle_pending = []
+        self._angles_by_layer = {}  # ✅ FIX: limpia también los ángulos
+        
         self.plotter.render()
-
+    
+    
     def clear_inspection_layer(self, layer_index):
+        """Limpia puntos, segmentos, aristas extra y ángulos de una capa específica"""
+        # Elimina puntos de esta capa
         self._inspect_points = [p for p in self._inspect_points if p.get("layer") != layer_index]
+        
+        # Elimina datos asociados
         self._inspect_segments.pop(layer_index, None)
         self._inspect_extra_edges.pop(layer_index, None)
+        self._angles_by_layer.pop(layer_index, None)  # ✅ FIX: era self._angles
+        
+        # Reconstruye visualización completa
         self._rebuild_inspection_overlay()
+        self._rebuild_angles_overlay()
         self.plotter.render()
 
     def set_inspection_colors(self, point_color=None, line_color=None):
@@ -464,16 +558,40 @@ class Visor3D:
         return entries
 
     def delete_inspection_point(self, layer_index, point_index):
+        """Elimina un punto y limpia todo lo asociado (ángulos, segmentos, etc)"""
         entries = self._layer_point_entries(layer_index)
         if point_index < 0 or point_index >= len(entries):
             return False
+        
         global_idx, _entry = entries[point_index]
-        self._inspect_points.pop(global_idx)
+        removed_point = self._inspect_points.pop(global_idx)
+        
+        # Normaliza segmentos después de remover punto
         if layer_index in self._inspect_segments:
             self.get_inspection_segments_for_layer(layer_index)
+        
+        
+        angles = self._angles_by_layer.get(layer_index, [])
+        remaining_angles = []
+        
+        pts_in_layer = self.get_inspection_points_for_layer(layer_index)
+        n_pts = len(pts_in_layer)
+        
+        for ang in angles:
+            a, b, c = ang["a"], ang["b"], ang["c"]
+            # Si alguno de los índices es inválido, elimina el ángulo
+            if not (0 <= a < n_pts and 0 <= b < n_pts and 0 <= c < n_pts):
+                continue  # Salta este ángulo (lo elimina)
+            remaining_angles.append(ang)
+        
+        self._angles_by_layer[layer_index] = remaining_angles
+        
+        # Reconstruye visualización
         self._rebuild_inspection_overlay()
+        self._rebuild_angles_overlay()
         self.plotter.render()
         return True
+ 
 
     def rename_inspection_point(self, layer_index, point_index, name):
         entries = self._layer_point_entries(layer_index)
@@ -527,6 +645,26 @@ class Visor3D:
         except Exception:
             return 1e-6
 
+    def _reconnect_angles_after_point_removal(self, layer_index):
+        """
+        Cuando se elimina un punto, reasigna índices de ángulos si hay cambios
+        Útil si la eliminación afecta múltiples ángulos
+        """
+        pts = self.get_inspection_points_for_layer(layer_index)
+        n_pts = len(pts)
+        angles = self._angles_by_layer.get(layer_index, [])
+        
+        # Filtra ángulos con índices inválidos
+        valid_angles = []
+        for ang in angles:
+            a, b, c = ang["a"], ang["b"], ang["c"]
+            if 0 <= a < n_pts and 0 <= b < n_pts and 0 <= c < n_pts:
+                valid_angles.append(ang)
+        
+        self._angles_by_layer[layer_index] = valid_angles
+        return len(angles) - len(valid_angles)  # Retorna cuántos se eliminaron
+ 
+
     def _rebuild_inspection_overlay(self):
         # Clear current overlay actors
         for actor in list(self._inspect_actors):
@@ -539,7 +677,7 @@ class Visor3D:
                     pass
         self._inspect_actors.clear()
 
-        # Group points by layer, keep insertion order
+        # Group points by layer
         by_layer = {}
         for entry in self._inspect_points:
             layer = entry.get("layer")
@@ -547,18 +685,26 @@ class Visor3D:
 
         for layer, entries in by_layer.items():
             pts = [e["pt"] for e in entries]
+
             if layer is None:
                 layer_label_prefix = "P"
             else:
                 layer_label_prefix = f"L{layer + 1}-P"
 
-            segs = self.get_inspection_segments_for_layer(layer) if layer is not None else [True] * max(0, len(pts) - 1)
+            segs = (
+                self.get_inspection_segments_for_layer(layer)
+                if layer is not None
+                else [True] * max(0, len(pts) - 1)
+            )
 
             last_pt = None
+
+            # 🔹 LOOP PRINCIPAL: puntos + líneas consecutivas
             for idx, pt in enumerate(pts, start=1):
                 name = entries[idx - 1].get("name")
                 label = name if name else f"{layer_label_prefix}{idx}"
 
+                # Punto
                 try:
                     marker_actor = self.plotter.add_mesh(
                         pv.PolyData(np.array(pt, dtype=float).reshape(1, 3)),
@@ -570,6 +716,7 @@ class Visor3D:
                 except Exception:
                     pass
 
+                # Label
                 try:
                     label_actor = self.plotter.add_point_labels(
                         [pt],
@@ -582,56 +729,16 @@ class Visor3D:
                     self._inspect_actors.append(label_actor)
                 except Exception:
                     pass
-        # Extra edges overlay (if any)
-            if layer is not None:
-                edges = self.get_inspection_extra_edges_for_layer(layer)
-                for e in edges:
-                    if not e.get("enabled", True):
-                        continue
-                    a = int(e["a"])
-                    b = int(e["b"])
-                    if a < 0 or b < 0 or a >= len(pts) or b >= len(pts):
-                        continue
-                    p1 = np.array(pts[a], dtype=float)
-                    p2 = np.array(pts[b], dtype=float)
-                    vec = p2 - p1
-                    dx, dy, dz = float(vec[0]), float(vec[1]), float(vec[2])
-                    d_xy = float(np.sqrt(dx * dx + dy * dy))
-                    d_3d = float(np.sqrt(dx * dx + dy * dy + dz * dz))
-                    try:
-                        line_actor = self.plotter.add_mesh(
-                            pv.Line(p1, p2),
-                            color=self.inspect_line_color,
-                            line_width=3
-                        )
-                        self._inspect_actors.append(line_actor)
-                    except Exception:
-                        pass
-                    try:
-                        mid = (p1 + p2) / 2.0
-                        dist_label_actor = self.plotter.add_point_labels(
-                            [mid],
-                            [f"d={d_3d:.3f} | xy={d_xy:.3f} | dz={dz:.3f}"],
-                            font_size=16,
-                            text_color="white",
-                            point_size=0,
-                            shape_opacity=0.35
-                        )
-                        self._inspect_actors.append(dist_label_actor)
-                    except Exception:
-                        pass
 
+                # 🔥 LÍNEA ENTRE PUNTOS CONSECUTIVOS (CORREGIDO)
                 if last_pt is not None:
                     seg_index = idx - 2
                     enabled = True
+
                     if layer is not None and seg_index < len(segs):
                         enabled = bool(segs[seg_index])
 
                     if enabled:
-                        vec = np.array(pt, dtype=float) - np.array(last_pt, dtype=float)
-                        dx, dy, dz = float(vec[0]), float(vec[1]), float(vec[2])
-                        d_xy = float(np.sqrt(dx * dx + dy * dy))
-                        d_3d = float(np.sqrt(dx * dx + dy * dy + dz * dz))
                         try:
                             line_actor = self.plotter.add_mesh(
                                 pv.Line(last_pt, pt),
@@ -643,7 +750,12 @@ class Visor3D:
                             pass
 
                         try:
-                            mid = (np.array(last_pt, dtype=float) + np.array(pt, dtype=float)) / 2.0
+                            vec = np.array(pt) - np.array(last_pt)
+                            dx, dy, dz = vec
+                            d_xy = float(np.sqrt(dx * dx + dy * dy))
+                            d_3d = float(np.sqrt(dx * dx + dy * dy + dz * dz))
+
+                            mid = (np.array(last_pt) + np.array(pt)) / 2.0
                             dist_label_actor = self.plotter.add_point_labels(
                                 [mid],
                                 [f"d={d_3d:.3f} | xy={d_xy:.3f} | dz={dz:.3f}"],
@@ -657,25 +769,58 @@ class Visor3D:
                             pass
 
                 last_pt = pt
-            # Angle labels for triplets (A-B-C) when both adjacent segments are enabled
+
+            # 🔹 EXTRA EDGES (fuera del loop)
+            if layer is not None:
+                edges = self.get_inspection_extra_edges_for_layer(layer)
+                for e in edges:
+                    if not e.get("enabled", True):
+                        continue
+
+                    a = int(e["a"])
+                    b = int(e["b"])
+
+                    if a < 0 or b < 0 or a >= len(pts) or b >= len(pts):
+                        continue
+
+                    p1 = np.array(pts[a], dtype=float)
+                    p2 = np.array(pts[b], dtype=float)
+
+                    try:
+                        line_actor = self.plotter.add_mesh(
+                            pv.Line(p1, p2),
+                            color=self.inspect_line_color,
+                            line_width=3
+                        )
+                        self._inspect_actors.append(line_actor)
+                    except Exception:
+                        pass
+
+            # 🔹 ÁNGULOS (igual que antes)
             if len(pts) >= 3 and layer is not None:
                 for i in range(1, len(pts) - 1):
                     if i - 1 < 0 or i >= len(segs):
                         continue
                     if not (segs[i - 1] and segs[i]):
                         continue
+
                     a = np.array(pts[i - 1], dtype=float)
                     b = np.array(pts[i], dtype=float)
                     c = np.array(pts[i + 1], dtype=float)
+
                     v1 = a - b
                     v2 = c - b
+
                     n1 = float(np.linalg.norm(v1))
                     n2 = float(np.linalg.norm(v2))
+
                     if n1 <= 1e-12 or n2 <= 1e-12:
                         continue
+
                     cosang = float(np.dot(v1, v2) / (n1 * n2))
                     cosang = max(-1.0, min(1.0, cosang))
                     ang = float(np.degrees(np.arccos(cosang)))
+
                     try:
                         ang_actor = self.plotter.add_point_labels(
                             [b],
@@ -688,7 +833,6 @@ class Visor3D:
                         self._inspect_actors.append(ang_actor)
                     except Exception:
                         pass
-
 
     def _callback_inspect_point(self, picked_point, picker=None):
         if picked_point is None:
