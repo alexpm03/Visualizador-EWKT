@@ -1,5 +1,25 @@
 [
   {
+    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
+    "timestamp": "2026-04-15 11:53:18"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
+    "timestamp": "2026-04-15 11:38:21"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-15 11:18:59"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
+    "timestamp": "2026-04-15 11:04:04"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-15 10:38:47"
+  },
+  {
     "sql": "SELECT keller FROM conos_keller LIMIT 5;",
     "timestamp": "2026-04-14 13:21:54"
   },
