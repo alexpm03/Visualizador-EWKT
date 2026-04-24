@@ -28,13 +28,12 @@ class FuncionesUI:
         visible = not visible
 
         item.setData(Qt.UserRole, visible)
-        item.setIcon(self.icon_visible if visible else self.icon_oculto)
+        # Icon is handled by the per-row LayerItemWidget; avoid duplicating it on the QListWidgetItem.
 
         self.visor.toggle_capa(index)
 
     def agregar_capa(self, nombre, tooltip=None):
         item = QListWidgetItem(nombre)
-        item.setIcon(self.icon_visible)
         item.setData(Qt.UserRole, True)
         item.setToolTip(tooltip or "Click en el icono para mostrar/ocultar")
         self.lista_capas.addItem(item)
@@ -70,7 +69,7 @@ class FuncionesUI:
                 continue
 
             item.setData(Qt.UserRole, visible)
-            item.setIcon(self.icon_visible if visible else self.icon_oculto)
+            # Icon is handled by the per-row LayerItemWidget; avoid duplicating it on the QListWidgetItem.
 
             if index < len(self.visor.capas):
                 self.visor.capas[index].set_visible(visible)
