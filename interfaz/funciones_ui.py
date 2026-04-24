@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QMessageBox, QListWidgetItem, QInputDialog
+from PySide6.QtWidgets import QMessageBox
 from PySide6.QtCore import Qt
 
 
@@ -22,45 +22,11 @@ class FuncionesUI:
             return None
         return index
 
-    def toggle_capa_click(self, item):
-        index = self.lista_capas.row(item)
-        visible = item.data(Qt.UserRole)
-        visible = not visible
-
-        item.setData(Qt.UserRole, visible)
-        # Icon is handled by the per-row LayerItemWidget; avoid duplicating it on the QListWidgetItem.
-
-        self.visor.toggle_capa(index)
-
-    def agregar_capa(self, nombre, tooltip=None):
-        item = QListWidgetItem(nombre)
-        item.setData(Qt.UserRole, True)
-        item.setToolTip(tooltip or "Click en el icono para mostrar/ocultar")
-        self.lista_capas.addItem(item)
-
     def borrar_capa(self, index):
         if index is None:
             return
         self.visor.borrar_capa(index)
         self.lista_capas.takeItem(index)
-
-    def renombrar_capa(self, index):
-        if index is None:
-            return
-
-        item = self.lista_capas.item(index)
-        if item is None:
-            return
-
-        nuevo_nombre, ok = QInputDialog.getText(
-            self.parent,
-            "Renombrar capa",
-            "Nuevo nombre de la capa:",
-            text=item.text()
-        )
-
-        if ok and nuevo_nombre.strip():
-            item.setText(nuevo_nombre.strip())
 
     def set_visibilidad_todas(self, visible):
         for index in range(self.lista_capas.count()):

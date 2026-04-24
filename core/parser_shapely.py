@@ -1,5 +1,4 @@
 # parser_shapely.py
-import numpy as np
 from core.parser import split_top_level
 
 def parse_ewkt_shapely(ewkt):
@@ -119,12 +118,3 @@ def parse_ewkt_shapely(ewkt):
         raise ValueError(f"Tipo de geometría no soportado: {geom_type}")
 
 
-def ewkt_a_numpy(parsed_geom):
-    """
-    Convierte la salida de parse_ewkt_shapely a numpy arrays
-    """
-    result = []
-    for geom_type, pts in parsed_geom:
-        arr = np.array(pts)
-        result.append((geom_type, arr))
-    return result

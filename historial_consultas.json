@@ -1,5 +1,29 @@
 [
   {
+    "sql": "SELECT ventana_text FROM ventanas_reflexion_raw;",
+    "timestamp": "2026-04-24 11:17:52"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
+    "timestamp": "2026-04-24 11:17:32"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-24 11:17:25"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
+    "timestamp": "2026-04-24 11:16:37"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
+    "timestamp": "2026-04-24 11:16:35"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-24 11:16:34"
+  },
+  {
     "sql": "SELECT keller FROM conos_keller LIMIT 40;",
     "timestamp": "2026-04-24 11:02:04"
   },
@@ -174,29 +198,5 @@
   {
     "sql": "SELECT keller FROM conos_keller LIMIT 5;",
     "timestamp": "2026-04-12 17:15:01"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
-    "timestamp": "2026-04-12 17:14:59"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-12 17:14:49"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
-    "timestamp": "2026-04-12 17:14:24"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-12 17:00:42"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
-    "timestamp": "2026-04-07 13:33:59"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-07 13:29:18"
   }
 ]
