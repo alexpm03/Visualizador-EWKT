@@ -9,7 +9,7 @@ from contextlib import redirect_stdout, redirect_stderr
 from visualizacion.rayos import clasificar_rayo, crear_mesh_lineas
 from visualizacion.capas import Capa
 from core.parser_shapely import parse_ewkt_shapely as parse_ewkt
-from core.parser_cono import parsear_conos_keller_debug  # parser unificado para edge1 y keller
+from core.parser_cono import parsear_conos_keller_debug  
 
 
 class Visor3D:
@@ -28,18 +28,18 @@ class Visor3D:
         self.inspection_enabled = False
         self._inspect_last_point = None
         self._inspect_count = 0
-        self._inspect_points = []  # list[dict]: {"pt": np.ndarray(3,), "layer": int|None, "name": str|None}
-        self._inspect_segments = {}  # layer -> list[bool] for consecutive segments
-        self._inspect_extra_edges = {}  # layer -> list of {"a":int,"b":int,"enabled":bool}
+        self._inspect_points = []  
+        self._inspect_segments = {} 
+        self._inspect_extra_edges = {}  
         self._inspect_actors = []
         self.inspect_point_color = "white"
         self.inspect_line_color = "white"
 
         self.active_layer_index = None
         self.angle_mode_enabled = False
-        self._angle_pending = []  # list of {"layer": int, "point_index": int}
+        self._angle_pending = []  
         self._angle_actors = []
-        self._angles_by_layer = {}  # layer -> list of {"a":int,"b":int,"c":int,"angle":float}
+        self._angles_by_layer = {}  
 
 
         self.db_config = db_config or {}

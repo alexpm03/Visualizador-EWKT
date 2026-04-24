@@ -1,11 +1,15 @@
 # parser_shapely.py
-from core.parser import split_top_level
+from core.parser import dividir_nivel_superior
 
 def parse_ewkt_shapely(ewkt):
     """
-    Convierte EWKT a lista de tuplas [(tipo_geom, lista_de_puntos), ...]
-    Soporta POINT, LINESTRING, POLYGON, MULTI*, TIN y POLYHEDRALSURFACE.
+    Convierte EWKT a lista de tuplas [(tipo_geometría, lista_de_puntos), ...]
+
+    Soporta:
+    POINT, LINESTRING, POLYGON, MULTI*, TIN, POLYHEDRALSURFACE,
+    GEOMETRYCOLLECTION
     """
+
     if not ewkt:
         return []
 
@@ -13,108 +17,105 @@ def parse_ewkt_shapely(ewkt):
     if ewkt.upper().startswith("SRID"):
         ewkt = ewkt.split(";", 1)[1].strip()
 
-    geom_header = ewkt.split("(", 1)[0].strip().upper()
-    geom_type = geom_header.split()[0]
+    encabezado = ewkt.split("(", 1)[0].strip().upper()
+    tipo_geometria = encabezado.split()[0]
 
-    coords_text = ewkt[ewkt.find("(")+1 : ewkt.rfind(")")].strip()
+    contenido = ewkt[ewkt.find("(") + 1 : ewkt.rfind(")")].strip()
 
-    def parse_coords(text):
-        points = []
-        for pt in text.split(","):
-            nums = list(map(float, pt.strip().split()))
-            if len(nums) == 2:
-                nums.append(0.0)
-            points.append(tuple(nums))
-        return points
+    def parsear_puntos(texto):
+        puntos = []
+        for punto in texto.split(","):
+            numeros = list(map(float, punto.strip().split()))
+            if len(numeros) == 2:
+                numeros.append(0.0)
+            puntos.append(tuple(numeros))
+        return puntos
 
     # -------------------------
     # POLYHEDRALSURFACE Z
     # -------------------------
-    if geom_type == "POLYHEDRALSURFACE":
-        faces = []
-        # Extraer cada cara ((…))
+    if tipo_geometria == "POLYHEDRALSURFACE":
         import re
-        raw_faces = re.findall(r"\(\(([^()]+)\)\)", coords_text)
-        for face_text in raw_faces:
-            pts = parse_coords(face_text)
-            faces.append(("POLYGON", pts))
-        return faces
+        caras = re.findall(r"\(\(([^()]+)\)\)", contenido)
+        return [("POLYGON", parsear_puntos(cara)) for cara in caras]
 
     # -------------------------
     # POLYGON
     # -------------------------
-    elif geom_type == "POLYGON":
+    elif tipo_geometria == "POLYGON":
         import re
-        rings = re.findall(r"\(([^()]+)\)", coords_text)
-        return [("POLYGON", parse_coords(r)) for r in rings]
+        anillos = re.findall(r"\(([^()]+)\)", contenido)
+        return [("POLYGON", parsear_puntos(anillo)) for anillo in anillos]
 
     # -------------------------
     # POINT
     # -------------------------
-    elif geom_type == "POINT":
-        return [("POINT", parse_coords(coords_text))]
+    elif tipo_geometria == "POINT":
+        return [("POINT", parsear_puntos(contenido))]
 
     # -------------------------
     # LINESTRING
     # -------------------------
-    elif geom_type == "LINESTRING":
-        return [("LINESTRING", parse_coords(coords_text))]
+    elif tipo_geometria == "LINESTRING":
+        return [("LINESTRING", parsear_puntos(contenido))]
 
     # -------------------------
     # MULTIPOINT
     # -------------------------
-    elif geom_type == "MULTIPOINT":
+    elif tipo_geometria == "MULTIPOINT":
         import re
-        if coords_text.startswith("("):
-            pts = re.findall(r"\(([^()]+)\)", coords_text)
-            points = []
-            for p in pts:
-                points.extend(parse_coords(p))
+        if contenido.startswith("("):
+            puntos_raw = re.findall(r"\(([^()]+)\)", contenido)
+            puntos = []
+            for p in puntos_raw:
+                puntos.extend(parsear_puntos(p))
         else:
-            points = parse_coords(coords_text)
-        return [("MULTIPOINT", points)]
+            puntos = parsear_puntos(contenido)
+
+        return [("MULTIPOINT", puntos)]
 
     # -------------------------
     # MULTILINESTRING
     # -------------------------
-    elif geom_type == "MULTILINESTRING":
+    elif tipo_geometria == "MULTILINESTRING":
         import re
-        lines = re.findall(r"\(([^()]+)\)", coords_text)
-        return [("LINESTRING", parse_coords(line)) for line in lines]
+        lineas = re.findall(r"\(([^()]+)\)", contenido)
+        return [("LINESTRING", parsear_puntos(linea)) for linea in lineas]
 
     # -------------------------
     # MULTIPOLYGON
     # -------------------------
-    elif geom_type == "MULTIPOLYGON":
+    elif tipo_geometria == "MULTIPOLYGON":
         import re
-        polys_raw = re.findall(r"\(\(([^()]+)\)\)", coords_text)
-        return [("POLYGON", parse_coords(poly)) for poly in polys_raw]
+        poligonos = re.findall(r"\(\(([^()]+)\)\)", contenido)
+        return [("POLYGON", parsear_puntos(poligono)) for poligono in poligonos]
 
     # -------------------------
     # TIN
     # -------------------------
-    elif geom_type == "TIN":
+    elif tipo_geometria == "TIN":
         import re
-        tris = re.findall(r"\(\(([^()]+)\)\)", coords_text)
-        return [("POLYGON", parse_coords(tri)) for tri in tris]
+        triangulos = re.findall(r"\(\(([^()]+)\)\)", contenido)
+        return [("POLYGON", parsear_puntos(triangulo)) for triangulo in triangulos]
 
     # -------------------------
     # GEOMETRYCOLLECTION
     # -------------------------
-    elif geom_type == "GEOMETRYCOLLECTION":
-        stack = [coords_text]
-        results = []
-        while stack:
-            geom_str = stack.pop().strip()
-            if geom_str.upper().startswith("GEOMETRYCOLLECTION"):
-                inner = geom_str[geom_str.find("(")+1 : geom_str.rfind(")")]
-                items = split_top_level(inner)
-                stack.extend(items)
+    elif tipo_geometria == "GEOMETRYCOLLECTION":
+        pila = [contenido]
+        resultados = []
+
+        while pila:
+            elemento = pila.pop().strip()
+
+            if elemento.upper().startswith("GEOMETRYCOLLECTION"):
+                interno = elemento[elemento.find("(")+1 : elemento.rfind(")")]
+                items = dividir_nivel_superior(interno)
+                pila.extend(items)
             else:
-                results.extend(parse_ewkt_shapely(geom_str))
-        return results
+                resultados.extend(parse_ewkt_shapely(elemento))
+
+        return resultados
 
     else:
-        raise ValueError(f"Tipo de geometría no soportado: {geom_type}")
-
-
+        raise ValueError(f"Tipo de geometría no soportado: {tipo_geometria}")

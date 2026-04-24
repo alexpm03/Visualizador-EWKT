@@ -1,5 +1,17 @@
 [
   {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-24 18:34:36"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
+    "timestamp": "2026-04-24 14:36:36"
+  },
+  {
+    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
+    "timestamp": "2026-04-24 14:36:09"
+  },
+  {
     "sql": "SELECT ventana_text FROM ventanas_reflexion_raw;",
     "timestamp": "2026-04-24 11:17:52"
   },
@@ -186,17 +198,5 @@
   {
     "sql": "SELECT keller FROM conos_keller LIMIT 40;",
     "timestamp": "2026-04-12 17:16:36"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-12 17:15:39"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
-    "timestamp": "2026-04-12 17:15:02"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-12 17:15:01"
   }
 ]

@@ -1,33 +1,36 @@
 """
-core/parser.py
 
-Small parsing utilities shared across modules.
+Pequeñas utilidades de parseo compartidas entre módulos.
 
-The active EWKT parsing logic used by the application lives in `core/parser_shapely.py`.
-This module intentionally stays tiny to avoid duplicating parsing implementations.
+La lógica activa de parseo EWKT usada por la aplicación está en
+`core/parser_shapely.py`.
+
+Este módulo se mantiene intencionalmente mínimo para evitar duplicar lógica.
+
 """
 
-
-def split_top_level(text: str) -> list[str]:
+def dividir_nivel_superior(texto: str) -> list[str]:
     """
-    Split a GEOMETRYCOLLECTION inner text by commas, but only at top-level depth.
+    Divide el contenido interno de una GEOMETRYCOLLECTION por comas,
+    pero solo en el nivel superior (sin romper paréntesis internos).
 
-    Example:
-      "POINT(...),LINESTRING(...),GEOMETRYCOLLECTION(...)" -> ["POINT(...)", "LINESTRING(...)", ...]
+    Ejemplo:
+      "POINT(...),LINESTRING(...),GEOMETRYCOLLECTION(...)" ->
+      ["POINT(...)", "LINESTRING(...)", ...]
     """
-    result: list[str] = []
-    depth = 0
-    start = 0
 
-    for i, c in enumerate(text):
+    resultados: list[str] = []
+    profundidad = 0
+    inicio = 0
+
+    for i, c in enumerate(texto):
         if c == "(":
-            depth += 1
+            profundidad += 1
         elif c == ")":
-            depth -= 1
-        elif c == "," and depth == 0:
-            result.append(text[start:i].strip())
-            start = i + 1
+            profundidad -= 1
+        elif c == "," and profundidad == 0:
+            resultados.append(texto[inicio:i].strip())
+            inicio = i + 1
 
-    result.append(text[start:].strip())
-    return result
-
+    resultados.append(texto[inicio:].strip())
+    return resultados
