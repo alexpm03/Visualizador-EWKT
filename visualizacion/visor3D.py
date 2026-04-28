@@ -1020,31 +1020,80 @@ class Visor3D:
             "conos": [],
         }
 
+        def looks_like_geom(value):
+            if value is None:
+                return False
+
+            if isinstance(value, (bytes, bytearray, memoryview)):
+                b = bytes(value)
+                return len(b) >= 5 and b[0] in (0, 1)
+
+            if not isinstance(value, str):
+                return False
+
+            s = value.strip()
+            if not s:
+                return False
+
+            if s.startswith("(010F"):
+                return True
+
+            up = s.upper()
+            if up.startswith("SRID="):
+                return True
+
+            for prefix in (
+                "POINT",
+                "LINESTRING",
+                "POLYGON",
+                "MULTIPOINT",
+                "MULTILINESTRING",
+                "MULTIPOLYGON",
+                "TIN",
+                "POLYHEDRALSURFACE",
+                "GEOMETRYCOLLECTION",
+            ):
+                if up.startswith(prefix):
+                    return True
+
+            if "(" not in s and len(s) % 2 == 0 and s[:2] in ("00", "01"):
+                is_hex = True
+                for ch in s:
+                    if ch not in "0123456789abcdefABCDEF":
+                        is_hex = False
+                        break
+                return is_hex
+
+            return False
+
         for i, fila in enumerate(resultados):
             try:
                 if not fila:
                     continue
 
-                valor = fila[0]
+                for valor in fila:
+                    if not looks_like_geom(valor):
+                        continue
 
-                if isinstance(valor, str) and valor.startswith("(010F"):
-                    parse_cono_start = time.perf_counter()
-                    vertex, axis, theta = self._parsear_cono(valor)
-                    tiempos["parseo_conos"] += time.perf_counter() - parse_cono_start
+                    if isinstance(valor, str) and valor.strip().startswith("(010F"):
+                        parse_cono_start = time.perf_counter()
+                        vertex, axis, theta = self._parsear_cono(valor)
+                        tiempos["parseo_conos"] += time.perf_counter() - parse_cono_start
 
-                    height_cono = height
-                    radius = height_cono * np.tan(abs(theta))
-                    center = vertex + axis * (height_cono / 2)
+                        height_cono = height
+                        radius = height_cono * np.tan(abs(theta))
+                        center = vertex + axis * (height_cono / 2)
 
-                    prepared["conos"].append({
-                        "center": center,
-                        "direction": -axis,
-                        "height": height_cono,
-                        "radius": radius,
-                        "resolution": resolution,
-                    })
-                    stats["conos"] += 1
-                else:
+                        prepared["conos"].append({
+                            "center": center,
+                            "direction": -axis,
+                            "height": height_cono,
+                            "radius": radius,
+                            "resolution": resolution,
+                        })
+                        stats["conos"] += 1
+                        continue
+
                     parse_geom_start = time.perf_counter()
                     geoms = parse_ewkt(valor)
                     tiempos["parseo_geometrias"] += time.perf_counter() - parse_geom_start

@@ -66,7 +66,8 @@ class DbConfigDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Conexión a Base de Datos")
-        self.setModal(True)
+        self.setModal(False)
+        self.setWindowModality(Qt.NonModal)
         self.resize(720, 420)
 
         root = QVBoxLayout(self)
@@ -401,7 +402,8 @@ class DbSchemaDialog(QDialog):
     def __init__(self, conn, sql_target: QTextEdit | None = None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Esquema de Base de Datos (tablas y atributos)")
-        self.setModal(True)
+        self.setModal(False)
+        self.setWindowModality(Qt.NonModal)
         self.resize(800, 520)
 
         self.conn = conn

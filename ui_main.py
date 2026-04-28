@@ -645,7 +645,9 @@ class MainWindow(QMainWindow):
     def on_db_config(self):
         dialog = DbConfigDialog(self)
         dialog.connection_applied.connect(self._apply_db_config)
-        dialog.exec()
+        dialog.setAttribute(Qt.WA_DeleteOnClose, True)
+        self._db_config_dialog = dialog
+        dialog.show()
 
     def _apply_db_config(self, cfg):
         if getattr(self, "query_en_curso", False):
@@ -675,7 +677,9 @@ class MainWindow(QMainWindow):
             return
 
         dialog = DbSchemaDialog(self.conn, sql_target=self.sql_input, parent=self)
-        dialog.exec()
+        dialog.setAttribute(Qt.WA_DeleteOnClose, True)
+        self._db_schema_dialog = dialog
+        dialog.show()
 
     def _update_db_status(self):
         try:
