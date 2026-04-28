@@ -3,7 +3,14 @@
     "host": "localhost",
     "port": 5432,
     "user": "postgres",
-    "password": "clave",
     "dbname": "tfg_real"
+  },
+  "database_profiles": {
+    "postgres": {
+      "host": "localhost",
+      "port": 5432,
+      "user": "postgres",
+      "dbname": "tfg_real"
+    }
   }
 }

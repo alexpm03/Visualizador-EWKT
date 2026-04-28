@@ -1066,9 +1066,13 @@ class Visor3D:
                         elif tipo == "POINT":
                             prepared["puntos"].append(pts)
                             stats["points"] += 1
-            except Exception:
-                print(f"❌ ERROR procesando fila {i}")
+            except Exception as exc:
+                print(f"❌ ERROR procesando fila {i}: {type(exc).__name__}: {exc}")
                 if self.debug_3d:
+                    try:
+                        print(f"Valor tipo={type(valor).__name__} repr={repr(valor)[:200]}")
+                    except Exception:
+                        pass
                     traceback.print_exc()
 
         return prepared, stats, tiempos

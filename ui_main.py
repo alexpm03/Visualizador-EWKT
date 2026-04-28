@@ -7,17 +7,28 @@ from PySide6.QtWidgets import (
     QListWidgetItem, QMessageBox, QLabel, QDoubleSpinBox, QToolButton, QInputDialog,
     QDockWidget, QPlainTextEdit, QTableWidget, QTableWidgetItem, QAbstractItemView, QHeaderView,
     QFileDialog,
-    QSplitter
+    QSplitter,
+    QStyle,
+    QSizePolicy
 )
-from PySide6.QtCore import Qt, QObject, QThread, Signal
+from PySide6.QtCore import Qt, QObject, QThread, Signal, QSize
 from PySide6.QtGui import QIcon, QCursor, QAction
 from pyvistaqt import QtInteractor
 import csv
 import numpy as np
-from core.conexionBD import conectar_bd, cerrar_bd
+import time
+from core.conexionBD import (
+    conectar_bd,
+    cerrar_bd,
+    conectar_bd_config,
+    guardar_db_config,
+    get_db_active_profile,
+    cargar_db_config,
+)
 from core.historial_sql import HistorialConsultas
 from visualizacion.visor3D import Visor3D
 from interfaz.funciones_ui import FuncionesUI
+from interfaz.db_dialogs import DbConfigDialog, DbSchemaDialog
 
 
 class LayerItemWidget(QWidget):
@@ -273,6 +284,19 @@ class MainWindow(QMainWindow):
         self.action_toggle_detalles_puntos.setChecked(False)
         self.toolbar.addAction(self.action_toggle_detalles_puntos)
 
+        # Estado BD (arriba a la derecha)
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        self.toolbar.addWidget(spacer)
+        self.lbl_db_status = QLabel("")
+        self.lbl_db_status.setStyleSheet("padding: 0 8px; color: #444;")
+        self.toolbar.addWidget(self.lbl_db_status)
+
+        # =========================
+        # SIDEBAR (ICONOS)
+        # =========================
+        self._setup_sidebar()
+
         # =========================
         # SPLITTER PRINCIPAL (VISOR + LOG)
         # =========================
@@ -512,6 +536,7 @@ class MainWindow(QMainWindow):
         # BACKEND
         # =========================
         self.conn = conectar_bd()
+        self._update_db_status()
         self.visor = Visor3D(self.plotter, {"performance_debug": True})
         self.historial = HistorialConsultas()
         self.query_thread = None
@@ -588,6 +613,98 @@ class MainWindow(QMainWindow):
         self.slider_cam_z.valueChanged.connect(lambda v: self.funciones.actualizar_cam_z(self.plotter, v))
 
         self.actualizar_lista_historial()
+
+    def _setup_sidebar(self):
+        self.sidebar = QToolBar("Sidebar")
+        self.sidebar.setOrientation(Qt.Vertical)
+        self.sidebar.setMovable(False)
+        self.sidebar.setFloatable(False)
+        self.sidebar.setIconSize(QSize(24, 24))
+        self.addToolBar(Qt.LeftToolBarArea, self.sidebar)
+
+        self.btn_database = QToolButton()
+        self.btn_database.setToolTip("Database")
+        self.btn_database.setPopupMode(QToolButton.InstantPopup)
+        self.btn_database.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        self.btn_database.setIcon(self.style().standardIcon(QStyle.SP_DriveHDIcon))
+
+        self.menu_database = QMenu(self)
+        self.action_db_config = QAction("Conexión (config.json)...", self)
+        self.action_db_schema = QAction("Tablas y atributos...", self)
+        self.menu_database.addAction(self.action_db_config)
+        self.menu_database.addAction(self.action_db_schema)
+
+        self.btn_database.setMenu(self.menu_database)
+        self.sidebar.addWidget(self.btn_database)
+
+        self.action_db_config.triggered.connect(self.on_db_config)
+        self.action_db_schema.triggered.connect(self.on_db_schema)
+
+        self._update_db_status()
+
+    def on_db_config(self):
+        dialog = DbConfigDialog(self)
+        dialog.connection_applied.connect(self._apply_db_config)
+        dialog.exec()
+
+    def _apply_db_config(self, cfg):
+        if getattr(self, "query_en_curso", False):
+            QMessageBox.warning(self, "Aviso", "No se puede cambiar la conexión mientras hay una consulta en curso.")
+            return
+
+        new_kwargs = cfg.to_psycopg2_kwargs()
+        try:
+            new_conn = conectar_bd_config(new_kwargs)
+        except Exception as exc:
+            QMessageBox.critical(self, "Error", f"No se pudo conectar con la configuración indicada:\n{exc}")
+            return
+
+        old_conn = getattr(self, "conn", None)
+        self.conn = new_conn
+        try:
+            if old_conn is not None:
+                cerrar_bd(old_conn)
+        except Exception:
+            pass
+
+        self._update_db_status()
+
+    def on_db_schema(self):
+        if getattr(self, "conn", None) is None:
+            QMessageBox.warning(self, "Aviso", "No hay conexión activa a la base de datos.")
+            return
+
+        dialog = DbSchemaDialog(self.conn, sql_target=self.sql_input, parent=self)
+        dialog.exec()
+
+    def _update_db_status(self):
+        try:
+            cfg = cargar_db_config()
+        except Exception:
+            cfg = {}
+
+        active = get_db_active_profile()
+        host = cfg.get("host", "?")
+        port = cfg.get("port", "?")
+        db = cfg.get("dbname", "?")
+        prefix = f"[{active}] " if active else ""
+
+        status = "OFF"
+        latency = ""
+        conn = getattr(self, "conn", None)
+        if conn is not None:
+            try:
+                t0 = time.perf_counter()
+                with conn.cursor() as cursor:
+                    cursor.execute("SELECT 1;")
+                    cursor.fetchone()
+                dt_ms = int((time.perf_counter() - t0) * 1000)
+                status = "OK"
+                latency = f" ({dt_ms}ms)"
+            except Exception:
+                status = "ERR"
+
+        self.lbl_db_status.setText(f"{prefix}{host}:{port}/{db}  [{status}]{latency}")
 
     # =========================
     # EVENTOS
