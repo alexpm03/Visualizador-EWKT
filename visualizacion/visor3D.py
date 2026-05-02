@@ -32,6 +32,7 @@ class Visor3D:
         self._inspect_segments = {} 
         self._inspect_extra_edges = {}  
         self._inspect_actors = []
+        self._inspect_label_props = set()
         self.inspect_point_color = "white"
         self.inspect_line_color = "white"
 
@@ -40,6 +41,7 @@ class Visor3D:
         self._angle_pending = []  
         self._angle_actors = []
         self._angles_by_layer = {}  
+        self._angle_label_props = set()
 
 
         self.db_config = db_config or {}
@@ -104,7 +106,7 @@ class Visor3D:
             # Only point picking while inspecting. This avoids conflicts with other pickers.
             self.plotter.enable_point_picking(
                 callback=self._callback_inspect_point,
-                tolerance=0.03,
+                tolerance=0.008,
                 left_clicking=True,
                 show_message=False,
                 show_point=False,
@@ -136,7 +138,7 @@ class Visor3D:
         if enabled:
             self.plotter.enable_point_picking(
                 callback=self._callback_angle_pick,
-                tolerance=0.03,
+                tolerance=0.008,
                 left_clicking=True,
                 show_message=False,
                 show_point=False,
@@ -312,7 +314,7 @@ class Visor3D:
                 
                 # Label del ángulo
                 try:
-                    label_actor = self.plotter.add_point_labels(
+                    label_actor = _capture_new_props(lambda: self.plotter.add_point_labels(
                         [pB],
                         [f"ang={float(ang['angle']):.1f}°"],
                         font_size=14,
@@ -320,7 +322,7 @@ class Visor3D:
                         point_size=0,
                         shape_opacity=0.25,
                         render=False
-                    )
+                    ))
                     self._angle_actors.append(label_actor)
                 except Exception as e:
                     self._debug(f"Error dibujando label: {e}")
@@ -405,28 +407,107 @@ class Visor3D:
 
     def clear_inspection(self):
         """Limpia COMPLETAMENTE todos los puntos, segmentos, ángulos y visualización"""
+
+        def _remove_any(a):
+            if a is None:
+                return
+            # PyVista puede devolver listas/tuplas de actores (labels, etc.)
+            if isinstance(a, dict):
+                for sub in list(a.values()):
+                    _remove_any(sub)
+                return
+            if isinstance(a, (list, tuple, set)):
+                for sub in list(a):
+                    _remove_any(sub)
+                return
+            # Algunas etiquetas (add_point_labels) se renderizan como actores 2D;
+            # remove_actor no siempre los elimina completamente del renderer.
+            try:
+                ren = getattr(self.plotter, "renderer", None)
+                if ren is not None:
+                    try:
+                        ren.RemoveActor2D(a)
+                    except Exception:
+                        pass
+                    try:
+                        ren.RemoveActor(a)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            try:
+                self.plotter.remove_actor(a, render=False)
+                return
+            except Exception:
+                pass
+            try:
+                a.SetVisibility(False)
+            except Exception:
+                pass
+
         # Limpia visualización de puntos/líneas
         for actor in list(self._inspect_actors):
-            try:
-                self.plotter.remove_actor(actor, render=False)
-            except Exception:
-                try:
-                    actor.SetVisibility(False)
-                except Exception:
-                    pass
+            _remove_any(actor)
         self._inspect_actors.clear()
-        
+
+        def _remove_prop(p):
+            if p is None:
+                return
+            try:
+                ren = getattr(self.plotter, "renderer", None)
+                if ren is not None:
+                    try:
+                        ren.RemoveViewProp(p)
+                    except Exception:
+                        pass
+                    try:
+                        ren.RemoveActor2D(p)
+                    except Exception:
+                        pass
+                    try:
+                        ren.RemoveActor(p)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+        # Limpia props 2D capturados de las labels (estos suelen dejar "motas")
+        for p in list(self._inspect_label_props):
+            _remove_prop(p)
+        self._inspect_label_props.clear()
+
         # Limpia visualización de ángulos
         for actor in list(self._angle_actors):
-            try:
-                self.plotter.remove_actor(actor, render=False)
-            except Exception:
-                try:
-                    actor.SetVisibility(False)
-                except Exception:
-                    pass
+            _remove_any(actor)
         self._angle_actors.clear()
-        
+        self._angle_label_props.clear()
+
+        def _snapshot_props():
+            ren = getattr(self.plotter, "renderer", None)
+            if ren is None:
+                return []
+            props = []
+            try:
+                col = ren.GetViewProps()
+                col.InitTraversal()
+                for _ in range(col.GetNumberOfItems()):
+                    props.append(col.GetNextProp())
+            except Exception:
+                pass
+            return props
+
+        def _capture_new_props(fn):
+            before = set(map(id, _snapshot_props()))
+            result = fn()
+            for p in _snapshot_props():
+                if id(p) not in before:
+                    self._angle_label_props.add(p)
+            return result
+
+        for p in list(self._angle_label_props):
+            _remove_prop(p)
+        self._angle_label_props.clear()
+
         # Limpia estado
         self._inspect_last_point = None
         self._inspect_count = 0
@@ -435,8 +516,62 @@ class Visor3D:
         self._inspect_extra_edges = {}
         self._angle_pending = []
         self._angles_by_layer = {}  # ✅ FIX: limpia también los ángulos
-        
+
+        # Fuerza overlay vacío para evitar actores residuales no trackeados
+        try:
+            self._rebuild_inspection_overlay()
+            self._rebuild_angles_overlay()
+        except Exception:
+            pass
+
+        # Reset de picking para eliminar cualquier actor interno residual del picker
+        try:
+            self._restore_picking_mode()
+        except Exception:
+            pass
+
+        # Fuerza un refresh completo de la escena para limpiar restos 2D de VTK
+        try:
+            self.plotter.update()
+        except Exception:
+            pass
+
         self.plotter.render()
+
+    def _restore_picking_mode(self):
+        """
+        Restaura el modo de picking activo sin tocar flags. Esto también limpia
+        actores internos creados por PyVista durante el picking.
+        """
+        self.plotter.disable_picking()
+        if self.inspection_enabled:
+            self.plotter.enable_point_picking(
+                callback=self._callback_inspect_point,
+                tolerance=0.008,
+                left_clicking=True,
+                show_message=False,
+                show_point=False,
+                clear_on_no_selection=False,
+                use_picker=True,
+            )
+        elif self.angle_mode_enabled:
+            self.plotter.enable_point_picking(
+                callback=self._callback_angle_pick,
+                tolerance=0.008,
+                left_clicking=True,
+                show_message=False,
+                show_point=False,
+                clear_on_no_selection=False,
+                use_picker=True,
+            )
+        else:
+            self.plotter.enable_mesh_picking(
+                callback=self._callback_actor,
+                left_clicking=False,
+                show=False,
+                show_message=False,
+                use_actor=True,
+            )
     
     
     def clear_inspection_layer(self, layer_index):
@@ -641,7 +776,7 @@ class Visor3D:
             diag = float(np.sqrt(dx * dx + dy * dy + dz * dz))
             if diag <= 0:
                 return 1e-6
-            return max(1e-6, 0.01 * diag)
+            return max(1e-6, 0.0025 * diag)
         except Exception:
             return 1e-6
 
@@ -676,6 +811,29 @@ class Visor3D:
                 except Exception:
                     pass
         self._inspect_actors.clear()
+        self._inspect_label_props.clear()
+
+        def _snapshot_props():
+            ren = getattr(self.plotter, "renderer", None)
+            if ren is None:
+                return []
+            props = []
+            try:
+                col = ren.GetViewProps()
+                col.InitTraversal()
+                for _ in range(col.GetNumberOfItems()):
+                    props.append(col.GetNextProp())
+            except Exception:
+                pass
+            return props
+
+        def _capture_new_props(fn):
+            before = set(map(id, _snapshot_props()))
+            result = fn()
+            for p in _snapshot_props():
+                if id(p) not in before:
+                    self._inspect_label_props.add(p)
+            return result
 
         # Group points by layer
         by_layer = {}
@@ -709,7 +867,7 @@ class Visor3D:
                     marker_actor = self.plotter.add_mesh(
                         pv.PolyData(np.array(pt, dtype=float).reshape(1, 3)),
                         color=self.inspect_point_color,
-                        point_size=12,
+                        point_size=8,
                         render_points_as_spheres=True
                     )
                     self._inspect_actors.append(marker_actor)
@@ -718,14 +876,14 @@ class Visor3D:
 
                 # Label
                 try:
-                    label_actor = self.plotter.add_point_labels(
+                    label_actor = _capture_new_props(lambda: self.plotter.add_point_labels(
                         [pt],
                         [label],
                         font_size=16,
                         text_color="white",
                         point_size=0,
                         shape_opacity=0.35
-                    )
+                    ))
                     self._inspect_actors.append(label_actor)
                 except Exception:
                     pass
@@ -756,14 +914,14 @@ class Visor3D:
                             d_3d = float(np.sqrt(dx * dx + dy * dy + dz * dz))
 
                             mid = (np.array(last_pt) + np.array(pt)) / 2.0
-                            dist_label_actor = self.plotter.add_point_labels(
+                            dist_label_actor = _capture_new_props(lambda: self.plotter.add_point_labels(
                                 [mid],
                                 [f"d={d_3d:.3f} | xy={d_xy:.3f} | dz={dz:.3f}"],
                                 font_size=18,
                                 text_color="white",
                                 point_size=0,
                                 shape_opacity=0.35
-                            )
+                            ))
                             self._inspect_actors.append(dist_label_actor)
                         except Exception:
                             pass
@@ -822,14 +980,14 @@ class Visor3D:
                     ang = float(np.degrees(np.arccos(cosang)))
 
                     try:
-                        ang_actor = self.plotter.add_point_labels(
+                        ang_actor = _capture_new_props(lambda: self.plotter.add_point_labels(
                             [b],
                             [f"ang={ang:.1f}°"],
                             font_size=16,
                             text_color="white",
                             point_size=0,
                             shape_opacity=0.35
-                        )
+                        ))
                         self._inspect_actors.append(ang_actor)
                     except Exception:
                         pass

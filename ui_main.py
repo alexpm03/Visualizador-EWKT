@@ -29,6 +29,7 @@ from core.historial_sql import HistorialConsultas
 from visualizacion.visor3D import Visor3D
 from interfaz.funciones_ui import FuncionesUI
 from interfaz.db_dialogs import DbConfigDialog, DbSchemaDialog
+# (ángulos) ahora se muestran en un dock lateral
 
 
 class LayerItemWidget(QWidget):
@@ -255,7 +256,7 @@ class MainWindow(QMainWindow):
         self.action_hide_grid = QAction("Ocultar rejilla", self)
         self.action_inspeccion = QAction("Modo inspección", self)
         self.action_inspeccion.setCheckable(True)
-        self.action_modo_angulo = QAction("Modo ángulo (puntos existentes)", self)
+        self.action_modo_angulo = QAction("Modo ángulo (3 clicks)", self)
         self.action_modo_angulo.setCheckable(True)
         self.action_limpiar_mediciones = QAction("Limpiar mediciones", self)
         self.action_export_mediciones = QAction("Exportar mediciones (CSV)", self)
@@ -283,6 +284,11 @@ class MainWindow(QMainWindow):
         self.action_toggle_detalles_puntos.setCheckable(True)
         self.action_toggle_detalles_puntos.setChecked(False)
         self.toolbar.addAction(self.action_toggle_detalles_puntos)
+
+        self.action_toggle_detalles_angulos = QAction("Detalles ángulos", self)
+        self.action_toggle_detalles_angulos.setCheckable(True)
+        self.action_toggle_detalles_angulos.setChecked(False)
+        self.toolbar.addAction(self.action_toggle_detalles_angulos)
 
         # Estado BD (arriba a la derecha)
         spacer = QWidget()
@@ -448,56 +454,13 @@ class MainWindow(QMainWindow):
         self.detalles_points_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.Stretch)
         puntos_layout.addWidget(self.detalles_points_table, 1)
 
-        angle_row = QHBoxLayout()
-        self.btn_set_A = QPushButton("A")
-        self.btn_set_B = QPushButton("B (vértice)")
-        self.btn_set_C = QPushButton("C")
-        self.btn_crear_angulo = QPushButton("Crear ángulo")
-        angle_row.addWidget(self.btn_set_A)
-        angle_row.addWidget(self.btn_set_B)
-        angle_row.addWidget(self.btn_set_C)
-        angle_row.addWidget(self.btn_crear_angulo)
-        puntos_layout.addLayout(angle_row)
-
         zoom_row = QHBoxLayout()
         self.btn_zoom_punto = QPushButton("Centrar en punto")
-        self.btn_zoom_angulo = QPushButton("Centrar en ángulo")
         zoom_row.addWidget(self.btn_zoom_punto)
-        zoom_row.addWidget(self.btn_zoom_angulo)
         puntos_layout.addLayout(zoom_row)
 
 
-        puntos_layout.addWidget(QLabel("Ángulos (de esta capa)"))
-        self.detalles_angulos_table = QTableWidget(0, 4)
-        self.detalles_angulos_table.setHorizontalHeaderLabels(["A", "B", "C", "Ángulo"])
-        self.detalles_angulos_table.verticalHeader().setVisible(False)
-        self.detalles_angulos_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.detalles_angulos_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.detalles_angulos_table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.detalles_angulos_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.detalles_angulos_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.detalles_angulos_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.detalles_angulos_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
-        puntos_layout.addWidget(self.detalles_angulos_table, 1)
-
-        self.btn_borrar_angulo = QPushButton("Borrar ángulo seleccionado")
-        puntos_layout.addWidget(self.btn_borrar_angulo)
-
-
-        puntos_layout.addWidget(QLabel("Uniones (por defecto: todo unido)"))
-        self.detalles_segments_table = QTableWidget(0, 6)
-        self.detalles_segments_table.setHorizontalHeaderLabels(["De", "A", "Unir", "d3d", "dXY", "dZ"])
-        self.detalles_segments_table.verticalHeader().setVisible(False)
-        self.detalles_segments_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.detalles_segments_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.detalles_segments_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.detalles_segments_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.detalles_segments_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        self.detalles_segments_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
-        self.detalles_segments_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
-        puntos_layout.addWidget(self.detalles_segments_table, 1)
-
-        puntos_layout.addWidget(QLabel("Uniones extra (entre cualquier par de puntos)"))
+        puntos_layout.addWidget(QLabel("Uniones"))
         extra_row = QHBoxLayout()
         self.btn_add_union = QPushButton("Añadir unión (2 puntos)")
         self.btn_del_union = QPushButton("Borrar unión seleccionada")
@@ -505,19 +468,19 @@ class MainWindow(QMainWindow):
         extra_row.addWidget(self.btn_del_union)
         puntos_layout.addLayout(extra_row)
 
-        self.detalles_extra_table = QTableWidget(0, 6)
-        self.detalles_extra_table.setHorizontalHeaderLabels(["De", "A", "Unir", "d3d", "dXY", "dZ"])
-        self.detalles_extra_table.verticalHeader().setVisible(False)
-        self.detalles_extra_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.detalles_extra_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.detalles_extra_table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.detalles_extra_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.detalles_extra_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.detalles_extra_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.detalles_extra_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        self.detalles_extra_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
-        self.detalles_extra_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
-        puntos_layout.addWidget(self.detalles_extra_table, 1)
+        self.detalles_uniones_table = QTableWidget(0, 6)
+        self.detalles_uniones_table.setHorizontalHeaderLabels(["De", "A", "Unir", "d3d", "dXY", "dZ"])
+        self.detalles_uniones_table.verticalHeader().setVisible(False)
+        self.detalles_uniones_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.detalles_uniones_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.detalles_uniones_table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.detalles_uniones_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.detalles_uniones_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.detalles_uniones_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.detalles_uniones_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.detalles_uniones_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        self.detalles_uniones_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
+        puntos_layout.addWidget(self.detalles_uniones_table, 1)
 
         colors_row = QHBoxLayout()
         self.btn_color_puntos = QPushButton("Color puntos")
@@ -533,6 +496,51 @@ class MainWindow(QMainWindow):
         self.dock_detalles_puntos.visibilityChanged.connect(self.on_detalles_puntos_visibility_changed)
 
         # =========================
+        # DETALLES DE ÁNGULOS (DOCK)
+        # =========================
+        self.dock_detalles_angulos = QDockWidget("Detalles de ángulos", self)
+        self.dock_detalles_angulos.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
+        self.dock_detalles_angulos.setFeatures(
+            QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable | QDockWidget.DockWidgetClosable
+        )
+
+        ang_widget = QWidget()
+        ang_layout = QVBoxLayout(ang_widget)
+        ang_layout.setContentsMargins(8, 8, 8, 8)
+
+        self.lbl_angulos_context = QLabel("Selecciona una capa para ver sus ángulos.")
+        self.lbl_angulos_context.setWordWrap(True)
+        ang_layout.addWidget(self.lbl_angulos_context)
+
+        btn_row_ang = QHBoxLayout()
+        self.btn_refresh_angulos = QPushButton("Actualizar")
+        self.btn_center_angulo = QPushButton("Centrar en ángulo")
+        self.btn_delete_angulo = QPushButton("Borrar ángulo")
+        btn_row_ang.addWidget(self.btn_refresh_angulos)
+        btn_row_ang.addStretch(1)
+        btn_row_ang.addWidget(self.btn_center_angulo)
+        btn_row_ang.addWidget(self.btn_delete_angulo)
+        ang_layout.addLayout(btn_row_ang)
+
+        self.detalles_angulos_table = QTableWidget(0, 4)
+        self.detalles_angulos_table.setHorizontalHeaderLabels(["A", "B", "C", "Ángulo"])
+        self.detalles_angulos_table.verticalHeader().setVisible(False)
+        self.detalles_angulos_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.detalles_angulos_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.detalles_angulos_table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.detalles_angulos_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.detalles_angulos_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.detalles_angulos_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.detalles_angulos_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
+        ang_layout.addWidget(self.detalles_angulos_table, 1)
+
+        self.dock_detalles_angulos.setWidget(ang_widget)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.dock_detalles_angulos)
+        self.dock_detalles_angulos.setMinimumWidth(320)
+        self.dock_detalles_angulos.hide()
+        self.dock_detalles_angulos.visibilityChanged.connect(self.on_detalles_angulos_visibility_changed)
+
+        # =========================
         # BACKEND
         # =========================
         self.conn = conectar_bd()
@@ -543,7 +551,7 @@ class MainWindow(QMainWindow):
         self.query_worker = None
         self.query_en_curso = False
 
-        self._angle_role_selection = {"A": None, "B": None, "C": None}
+        self._angle_role_selection = None
 
         self.visor.set_info_callback(self.mostrar_info)
 
@@ -581,22 +589,16 @@ class MainWindow(QMainWindow):
         self.action_export_capa.triggered.connect(self.on_export_capa_csv)
         self.action_toggle_detalles.triggered.connect(self.on_toggle_detalles)
         self.action_toggle_detalles_puntos.triggered.connect(self.on_toggle_detalles_puntos)
+        self.action_toggle_detalles_angulos.triggered.connect(self.on_toggle_detalles_angulos)
         self.btn_color_puntos.clicked.connect(self.on_color_puntos_inspeccion)
         self.btn_color_lineas.clicked.connect(self.on_color_lineas_inspeccion)
         self.btn_refrescar_puntos.clicked.connect(self.on_refrescar_puntos)
         self.detalles_points_table.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.btn_set_A.clicked.connect(lambda: self.on_set_punto_angulo("A"))
-        self.btn_set_B.clicked.connect(lambda: self.on_set_punto_angulo("B"))
-        self.btn_set_C.clicked.connect(lambda: self.on_set_punto_angulo("C"))
-        self.btn_crear_angulo.clicked.connect(self.on_crear_angulo_desde_tabla)
-        self.btn_borrar_angulo.clicked.connect(self.on_borrar_angulo_seleccionado)
         self.btn_zoom_punto.clicked.connect(self.on_zoom_punto_tabla)
-        self.btn_zoom_angulo.clicked.connect(self.on_zoom_angulo_tabla)
         self.detalles_points_table.itemDoubleClicked.connect(self.on_zoom_punto_tabla)
-        self.detalles_angulos_table.itemDoubleClicked.connect(self.on_zoom_angulo_tabla)
         self.btn_add_union.clicked.connect(self.on_add_union)
         self.btn_del_union.clicked.connect(self.on_del_union)
-        self.detalles_extra_table.itemChanged.connect(self.on_extra_item_changed)
+        self.detalles_uniones_table.itemChanged.connect(self.on_uniones_item_changed)
         self.detalles_points_table.customContextMenuRequested.connect(self.on_points_context_menu)
         self.lista_capas.itemSelectionChanged.connect(self.on_seleccionar_capa)
         self.lista_historial.itemClicked.connect(self.on_cargar_consulta_historial)
@@ -613,6 +615,11 @@ class MainWindow(QMainWindow):
         self.slider_cam_z.valueChanged.connect(lambda v: self.funciones.actualizar_cam_z(self.plotter, v))
 
         self.actualizar_lista_historial()
+
+        self.btn_refresh_angulos.clicked.connect(self.on_refrescar_angulos)
+        self.btn_center_angulo.clicked.connect(self.on_centrar_angulo)
+        self.btn_delete_angulo.clicked.connect(self.on_borrar_angulo)
+        self.detalles_angulos_table.itemDoubleClicked.connect(self.on_centrar_angulo)
 
     def _setup_sidebar(self):
         self.sidebar = QToolBar("Sidebar")
@@ -904,7 +911,7 @@ class MainWindow(QMainWindow):
     def actualizar_detalles_puntos(self, index):
         if index is None:
             self.detalles_points_table.setRowCount(0)
-            self.detalles_segments_table.setRowCount(0)
+            self.detalles_uniones_table.setRowCount(0)
             return
         self.actualizar_inspeccion_capa(index)
 
@@ -913,6 +920,8 @@ class MainWindow(QMainWindow):
         pts = [p["pt"] for p in pts_info]
         names = [p.get("name") or "" for p in pts_info]
         segs = self.visor.get_inspection_segments_for_layer(index)
+        edges = self.visor.get_inspection_extra_edges_for_layer(index)
+        self._uniones_row_map = []
 
         self.detalles_points_table.setRowCount(len(pts_info))
         for i, info in enumerate(pts_info, start=1):
@@ -923,48 +932,50 @@ class MainWindow(QMainWindow):
             self.detalles_points_table.setItem(i - 1, 3, QTableWidgetItem(f"{float(p[1]):.6f}"))
             self.detalles_points_table.setItem(i - 1, 4, QTableWidgetItem(f"{float(p[2]):.6f}"))
 
-        # Segments table: consecutive segments between point i and i+1
-        self.detalles_segments_table.blockSignals(True)
-        self.detalles_segments_table.setRowCount(max(0, len(pts) - 1))
-        for i in range(max(0, len(pts) - 1)):
-            n1 = names[i].strip()
-            n2 = names[i + 1].strip()
-            de_txt = f"{i + 1}" + (f" ({n1})" if n1 else "")
-            a_txt = f"{i + 2}" + (f" ({n2})" if n2 else "")
-            self.detalles_segments_table.setItem(i, 0, QTableWidgetItem(de_txt))
-            self.detalles_segments_table.setItem(i, 1, QTableWidgetItem(a_txt))
+        # Uniones: consecutivas + extra en una sola tabla
+        self.detalles_uniones_table.blockSignals(True)
+        total = max(0, len(pts) - 1) + len(edges)
+        self.detalles_uniones_table.setRowCount(total)
+
+        row_out = 0
+        for seg_idx in range(max(0, len(pts) - 1)):
+            n1 = names[seg_idx].strip()
+            n2 = names[seg_idx + 1].strip()
+            de_txt = f"{seg_idx + 1}" + (f" ({n1})" if n1 else "")
+            a_txt = f"{seg_idx + 2}" + (f" ({n2})" if n2 else "")
+            self.detalles_uniones_table.setItem(row_out, 0, QTableWidgetItem(de_txt))
+            self.detalles_uniones_table.setItem(row_out, 1, QTableWidgetItem(a_txt))
             item = QTableWidgetItem("")
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Checked if segs[i] else Qt.Unchecked)
-            self.detalles_segments_table.setItem(i, 2, item)
-            p1 = np.array(pts[i], dtype=float)
-            p2 = np.array(pts[i + 1], dtype=float)
+            item.setCheckState(Qt.Checked if segs[seg_idx] else Qt.Unchecked)
+            self.detalles_uniones_table.setItem(row_out, 2, item)
+
+            p1 = np.array(pts[seg_idx], dtype=float)
+            p2 = np.array(pts[seg_idx + 1], dtype=float)
             vec = p2 - p1
             dx, dy, dz = float(vec[0]), float(vec[1]), float(vec[2])
             d_xy = float(np.sqrt(dx * dx + dy * dy))
             d_3d = float(np.sqrt(dx * dx + dy * dy + dz * dz))
-            self.detalles_segments_table.setItem(i, 3, QTableWidgetItem(f"{d_3d:.6f}"))
-            self.detalles_segments_table.setItem(i, 4, QTableWidgetItem(f"{d_xy:.6f}"))
-            self.detalles_segments_table.setItem(i, 5, QTableWidgetItem(f"{dz:.6f}"))
-        self.detalles_segments_table.blockSignals(False)
+            self.detalles_uniones_table.setItem(row_out, 3, QTableWidgetItem(f"{d_3d:.6f}"))
+            self.detalles_uniones_table.setItem(row_out, 4, QTableWidgetItem(f"{d_xy:.6f}"))
+            self.detalles_uniones_table.setItem(row_out, 5, QTableWidgetItem(f"{dz:.6f}"))
 
-        # Extra edges table
-        edges = self.visor.get_inspection_extra_edges_for_layer(index)
-        self.detalles_extra_table.blockSignals(True)
-        self.detalles_extra_table.setRowCount(len(edges))
-        for r, e in enumerate(edges):
+            self._uniones_row_map.append(("segment", seg_idx))
+            row_out += 1
+
+        for edge_idx, e in enumerate(edges):
             a = int(e["a"])
             b = int(e["b"])
             n1 = names[a].strip() if 0 <= a < len(names) else ""
             n2 = names[b].strip() if 0 <= b < len(names) else ""
             de_txt = f"{a + 1}" + (f" ({n1})" if n1 else "")
             a_txt = f"{b + 1}" + (f" ({n2})" if n2 else "")
-            self.detalles_extra_table.setItem(r, 0, QTableWidgetItem(de_txt))
-            self.detalles_extra_table.setItem(r, 1, QTableWidgetItem(a_txt))
+            self.detalles_uniones_table.setItem(row_out, 0, QTableWidgetItem(de_txt))
+            self.detalles_uniones_table.setItem(row_out, 1, QTableWidgetItem(a_txt))
             chk = QTableWidgetItem("")
             chk.setFlags(chk.flags() | Qt.ItemIsUserCheckable)
             chk.setCheckState(Qt.Checked if e.get("enabled", True) else Qt.Unchecked)
-            self.detalles_extra_table.setItem(r, 2, chk)
+            self.detalles_uniones_table.setItem(row_out, 2, chk)
 
             p1 = np.array(pts[a], dtype=float)
             p2 = np.array(pts[b], dtype=float)
@@ -972,25 +983,21 @@ class MainWindow(QMainWindow):
             dx, dy, dz = float(vec[0]), float(vec[1]), float(vec[2])
             d_xy = float(np.sqrt(dx * dx + dy * dy))
             d_3d = float(np.sqrt(dx * dx + dy * dy + dz * dz))
-            self.detalles_extra_table.setItem(r, 3, QTableWidgetItem(f"{d_3d:.6f}"))
-            self.detalles_extra_table.setItem(r, 4, QTableWidgetItem(f"{d_xy:.6f}"))
-            self.detalles_extra_table.setItem(r, 5, QTableWidgetItem(f"{dz:.6f}"))
-        self.detalles_extra_table.blockSignals(False)
+            self.detalles_uniones_table.setItem(row_out, 3, QTableWidgetItem(f"{d_3d:.6f}"))
+            self.detalles_uniones_table.setItem(row_out, 4, QTableWidgetItem(f"{d_xy:.6f}"))
+            self.detalles_uniones_table.setItem(row_out, 5, QTableWidgetItem(f"{dz:.6f}"))
 
-        # Angles table
-        angles = self.visor.list_angles(index)
-        self.detalles_angulos_table.setRowCount(len(angles))
-        for r, ang in enumerate(angles):
-            self.detalles_angulos_table.setItem(r, 0, QTableWidgetItem(str(int(ang["a"]) + 1)))
-            self.detalles_angulos_table.setItem(r, 1, QTableWidgetItem(str(int(ang["b"]) + 1)))
-            self.detalles_angulos_table.setItem(r, 2, QTableWidgetItem(str(int(ang["c"]) + 1)))
-            self.detalles_angulos_table.setItem(r, 3, QTableWidgetItem(f"{float(ang['angle']):.2f}"))
+            self._uniones_row_map.append(("extra", edge_idx))
+            row_out += 1
+
+        self.detalles_uniones_table.blockSignals(False)
+
         # Connect change handler once (idempotent)
         try:
-            self.detalles_segments_table.itemChanged.disconnect(self.on_segments_item_changed)
+            self.detalles_uniones_table.itemChanged.disconnect(self.on_uniones_item_changed)
         except Exception:
             pass
-        self.detalles_segments_table.itemChanged.connect(self.on_segments_item_changed)
+        self.detalles_uniones_table.itemChanged.connect(self.on_uniones_item_changed)
 
     def on_points_context_menu(self, pos):
         layer_index = self.lista_capas.currentRow()
@@ -1014,50 +1021,6 @@ class MainWindow(QMainWindow):
         elif chosen == action_delete:
             self.visor.delete_inspection_point(layer_index, row)
             self.actualizar_detalles_puntos(layer_index)
-
-    def on_set_punto_angulo(self, role):
-        layer_index = self.lista_capas.currentRow()
-        if layer_index < 0 or layer_index >= len(self.visor.capas):
-            QMessageBox.information(self, "Ángulo", "Selecciona una capa primero.")
-            return
-        row = self.detalles_points_table.currentRow()
-        if row < 0:
-            QMessageBox.information(self, "Ángulo", "Selecciona un punto en la tabla primero.")
-            return
-        self._angle_role_selection[role] = row
-        self.statusBar().showMessage(f"Ángulo: {role} = P{row + 1}", 2000)
-
-    def on_crear_angulo_desde_tabla(self):
-        layer_index = self.lista_capas.currentRow()
-        if layer_index < 0 or layer_index >= len(self.visor.capas):
-            QMessageBox.information(self, "Ángulo", "Selecciona una capa primero.")
-            return
-        a = self._angle_role_selection.get("A")
-        b = self._angle_role_selection.get("B")
-        c = self._angle_role_selection.get("C")
-        if a is None or b is None or c is None:
-            QMessageBox.information(self, "Ángulo", "Asigna A, B (vértice) y C primero.")
-            return
-
-        ok, msg = self.visor.create_angle(layer_index, a, b, c)
-        if not ok:
-            QMessageBox.warning(self, "Ángulo", msg)
-        else:
-            self.statusBar().showMessage(msg, 3000)
-        self.actualizar_detalles_puntos(layer_index)
-
-    def on_borrar_angulo_seleccionado(self):
-        layer_index = self.lista_capas.currentRow()
-        if layer_index < 0 or layer_index >= len(self.visor.capas):
-            return
-        row = self.detalles_angulos_table.currentRow()
-        if row < 0:
-            QMessageBox.information(self, "Ángulo", "Selecciona un ángulo en la tabla primero.")
-            return
-        self.visor.delete_angle(layer_index, row)
-        self.visor.rebuild_inspection_overlay()
-        self.actualizar_detalles_puntos(layer_index)
-    
 
     def on_export_mediciones_csv(self):
         path, _ = QFileDialog.getSaveFileName(self, "Exportar mediciones", "mediciones.csv", "CSV (*.csv)")
@@ -1127,27 +1090,23 @@ class MainWindow(QMainWindow):
 
         QMessageBox.information(self, "Exportar", f"Capa exportada a:\n{path}")
 
-    def on_segments_item_changed(self, item):
+    def on_uniones_item_changed(self, item):
         # Column 2 holds the checkbox.
         if item.column() != 2:
             return
         layer_index = self.lista_capas.currentRow()
         if layer_index < 0 or layer_index >= len(self.visor.capas):
             return
-        segment_index = item.row()
-        enabled = item.checkState() == Qt.Checked
-        self.visor.set_inspection_segment_enabled(layer_index, segment_index, enabled)
-        self.actualizar_detalles_puntos(layer_index)
-
-    def on_extra_item_changed(self, item):
-        if item.column() != 2:
+        row = item.row()
+        mapping = getattr(self, "_uniones_row_map", None) or []
+        if row < 0 or row >= len(mapping):
             return
-        layer_index = self.lista_capas.currentRow()
-        if layer_index < 0 or layer_index >= len(self.visor.capas):
-            return
-        edge_index = item.row()
+        kind, idx = mapping[row]
         enabled = item.checkState() == Qt.Checked
-        self.visor.set_inspection_extra_edge_enabled(layer_index, edge_index, enabled)
+        if kind == "segment":
+            self.visor.set_inspection_segment_enabled(layer_index, idx, enabled)
+        elif kind == "extra":
+            self.visor.set_inspection_extra_edge_enabled(layer_index, idx, enabled)
         self.actualizar_detalles_puntos(layer_index)
 
     def _qcolor_to_pyvista(self, qcolor):
@@ -1164,21 +1123,6 @@ class MainWindow(QMainWindow):
         if row >= len(pts):
             return
         self.visor.zoom_to_point(pts[row])
-
-    def on_zoom_angulo_tabla(self, *args):
-        layer_index = self.lista_capas.currentRow()
-        if layer_index < 0 or layer_index >= len(self.visor.capas):
-            return
-        row = self.detalles_angulos_table.currentRow()
-        if row < 0:
-            return
-        angles = self.visor.list_angles(layer_index)
-        if row >= len(angles):
-            return
-        b = int(angles[row]["b"])
-        pts = self.visor.get_inspection_points_for_layer(layer_index)
-        if 0 <= b < len(pts):
-            self.visor.zoom_to_point(pts[b])
 
     def on_add_union(self):
         layer_index = self.lista_capas.currentRow()
@@ -1198,11 +1142,20 @@ class MainWindow(QMainWindow):
         layer_index = self.lista_capas.currentRow()
         if layer_index < 0 or layer_index >= len(self.visor.capas):
             return
-        row = self.detalles_extra_table.currentRow()
+        row = self.detalles_uniones_table.currentRow()
         if row < 0:
-            QMessageBox.information(self, "Uniones", "Selecciona una unión extra primero.")
+            QMessageBox.information(self, "Uniones", "Selecciona una unión primero.")
             return
-        self.visor.delete_inspection_extra_edge(layer_index, row)
+
+        mapping = getattr(self, "_uniones_row_map", None) or []
+        if row >= len(mapping):
+            return
+        kind, idx = mapping[row]
+        if kind != "extra":
+            QMessageBox.information(self, "Uniones", "Solo se pueden borrar las uniones añadidas (no las consecutivas).")
+            return
+
+        self.visor.delete_inspection_extra_edge(layer_index, idx)
         self.actualizar_detalles_puntos(layer_index)
 
     def on_color_puntos_inspeccion(self):
@@ -1258,6 +1211,69 @@ class MainWindow(QMainWindow):
         self.action_toggle_detalles_puntos.blockSignals(True)
         self.action_toggle_detalles_puntos.setChecked(visible)
         self.action_toggle_detalles_puntos.blockSignals(False)
+
+    def ensure_detalles_angulos_docked(self):
+        if self.dock_detalles_angulos.isFloating():
+            self.dock_detalles_angulos.setFloating(False)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.dock_detalles_angulos)
+
+    def on_toggle_detalles_angulos(self, checked):
+        if checked:
+            self.ensure_detalles_angulos_docked()
+            self.dock_detalles_angulos.show()
+            self.dock_detalles_angulos.raise_()
+            self.actualizar_detalles_angulos(self.lista_capas.currentRow())
+        else:
+            self.dock_detalles_angulos.hide()
+
+    def on_detalles_angulos_visibility_changed(self, visible):
+        self.action_toggle_detalles_angulos.blockSignals(True)
+        self.action_toggle_detalles_angulos.setChecked(visible)
+        self.action_toggle_detalles_angulos.blockSignals(False)
+
+    def actualizar_detalles_angulos(self, index):
+        if index is None or index < 0 or index >= len(self.visor.capas):
+            self.lbl_angulos_context.setText("Selecciona una capa para ver sus ángulos.")
+            self.detalles_angulos_table.setRowCount(0)
+            return
+
+        self.lbl_angulos_context.setText(f"Capa seleccionada: {index + 1}")
+        angles = self.visor.list_angles(index)
+        self.detalles_angulos_table.setRowCount(len(angles))
+        for r, ang in enumerate(angles):
+            self.detalles_angulos_table.setItem(r, 0, QTableWidgetItem(str(int(ang["a"]) + 1)))
+            self.detalles_angulos_table.setItem(r, 1, QTableWidgetItem(str(int(ang["b"]) + 1)))
+            self.detalles_angulos_table.setItem(r, 2, QTableWidgetItem(str(int(ang["c"]) + 1)))
+            self.detalles_angulos_table.setItem(r, 3, QTableWidgetItem(f"{float(ang['angle']):.2f}"))
+
+    def on_refrescar_angulos(self):
+        self.actualizar_detalles_angulos(self.lista_capas.currentRow())
+
+    def on_centrar_angulo(self, *args):
+        layer_index = self.lista_capas.currentRow()
+        if layer_index < 0 or layer_index >= len(self.visor.capas):
+            return
+        row = self.detalles_angulos_table.currentRow()
+        if row < 0:
+            return
+        angles = self.visor.list_angles(layer_index)
+        if row >= len(angles):
+            return
+        b = int(angles[row]["b"])
+        pts = self.visor.get_inspection_points_for_layer(layer_index)
+        if 0 <= b < len(pts):
+            self.visor.zoom_to_point(pts[b])
+
+    def on_borrar_angulo(self):
+        layer_index = self.lista_capas.currentRow()
+        if layer_index < 0 or layer_index >= len(self.visor.capas):
+            return
+        row = self.detalles_angulos_table.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Ángulos", "Selecciona un ángulo primero.")
+            return
+        self.visor.delete_angle(layer_index, row)
+        self.actualizar_detalles_angulos(layer_index)
 
     def actualizar_lista_historial(self):
         self.lista_historial.clear()
@@ -1362,19 +1378,21 @@ class MainWindow(QMainWindow):
         )
 
     def on_toggle_modo_angulo(self, enabled):
-        if enabled:
+        if enabled and getattr(self, "action_inspeccion", None) is not None:
             self.action_inspeccion.blockSignals(True)
             self.action_inspeccion.setChecked(False)
             self.action_inspeccion.blockSignals(False)
         self.visor.set_angle_mode_enabled(enabled)
         self.statusBar().showMessage(
-            "Modo ángulo activado (click: A, B, C)" if enabled else "Modo ángulo desactivado",
+            "Modo ángulo activado (3 clicks sobre puntos existentes)" if enabled else "Modo ángulo desactivado",
             3000
         )
 
     def on_limpiar_mediciones(self):
         self.visor.clear_inspection()
+        self.actualizar_detalles_puntos(self.lista_capas.currentRow() if self.lista_capas.currentRow() >= 0 else None)
         self.statusBar().showMessage("Mediciones limpiadas", 2000)
+        self.actualizar_detalles_angulos(self.lista_capas.currentRow() if self.lista_capas.currentRow() >= 0 else None)
 
     def row_for_layer_widget(self, widget):
         for index in range(self.lista_capas.count()):

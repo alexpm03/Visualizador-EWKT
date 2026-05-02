@@ -12,5 +12,6 @@
       "user": "postgres",
       "dbname": "tfg_real"
     }
-  }
+  },
+  "database_active_profile": "postgres"
 }
