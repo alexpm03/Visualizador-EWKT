@@ -305,7 +305,8 @@ class Visor3D:
                     self._debug(f"Error dibujando línea B-C: {e}")
                 
                 try:
-                    label_actor = _capture_new_props(lambda: self.plotter.add_point_labels(
+                    # ✅ FIX: Usar self._capture_new_props en lugar de _capture_new_props
+                    label_actor = self._capture_new_props(lambda: self.plotter.add_point_labels(
                         [pB],
                         [f"ang={float(ang['angle']):.1f}°"],
                         font_size=14,
@@ -463,28 +464,6 @@ class Visor3D:
             eliminar_todo(actor)
         self._angle_actors.clear()
         self._angle_label_props.clear()
-
-        def propiedades_actuales():
-            ren = getattr(self.plotter, "renderer", None)
-            if ren is None:
-                return []
-            props = []
-            try:
-                col = ren.GetViewProps()
-                col.InitTraversal()
-                for _ in range(col.GetNumberOfItems()):
-                    props.append(col.GetNextProp())
-            except Exception:
-                pass
-            return props
-
-        def capturar_propiedades_nuevas(fn):
-            before = set(map(id, propiedades_actuales()))
-            result = fn()
-            for p in propiedades_actuales():
-                if id(p) not in before:
-                    self._angle_label_props.add(p)
-            return result
 
         for p in list(self._angle_label_props):
             eliminar_propiedad(p)
@@ -762,6 +741,30 @@ class Visor3D:
         except Exception:
             return 1e-6
 
+    def _snapshot_props(self):
+        """Obtiene snapshot actual de propiedades del renderer"""
+        ren = getattr(self.plotter, "renderer", None)
+        if ren is None:
+            return []
+        props = []
+        try:
+            col = ren.GetViewProps()
+            col.InitTraversal()
+            for _ in range(col.GetNumberOfItems()):
+                props.append(col.GetNextProp())
+        except Exception:
+            pass
+        return props
+
+    def _capture_new_props(self, fn):
+        """Ejecuta función y captura nuevas propiedades creadas"""
+        before = set(map(id, self._snapshot_props()))
+        result = fn()
+        for p in self._snapshot_props():
+            if id(p) not in before:
+                self._inspect_label_props.add(p)
+        return result
+
     def _reconnect_angles_after_point_removal(self, layer_index):
         """
         Cuando se elimina un punto, reasigna índices de ángulos si hay cambios
@@ -794,28 +797,6 @@ class Visor3D:
                     pass
         self._inspect_actors.clear()
         self._inspect_label_props.clear()
-
-        def _snapshot_props():
-            ren = getattr(self.plotter, "renderer", None)
-            if ren is None:
-                return []
-            props = []
-            try:
-                col = ren.GetViewProps()
-                col.InitTraversal()
-                for _ in range(col.GetNumberOfItems()):
-                    props.append(col.GetNextProp())
-            except Exception:
-                pass
-            return props
-
-        def _capture_new_props(fn):
-            before = set(map(id, _snapshot_props()))
-            result = fn()
-            for p in _snapshot_props():
-                if id(p) not in before:
-                    self._inspect_label_props.add(p)
-            return result
 
         # Group points by layer
         by_layer = {}
@@ -858,7 +839,8 @@ class Visor3D:
 
                 # Label
                 try:
-                    label_actor = _capture_new_props(lambda: self.plotter.add_point_labels(
+                    # ✅ FIX: Usar self._capture_new_props
+                    label_actor = self._capture_new_props(lambda: self.plotter.add_point_labels(
                         [pt],
                         [label],
                         font_size=16,
@@ -896,7 +878,8 @@ class Visor3D:
                             d_3d = float(np.sqrt(dx * dx + dy * dy + dz * dz))
 
                             mid = (np.array(last_pt) + np.array(pt)) / 2.0
-                            dist_label_actor = _capture_new_props(lambda: self.plotter.add_point_labels(
+                            # ✅ FIX: Usar self._capture_new_props
+                            dist_label_actor = self._capture_new_props(lambda: self.plotter.add_point_labels(
                                 [mid],
                                 [f"d={d_3d:.3f} | xy={d_xy:.3f} | dz={dz:.3f}"],
                                 font_size=18,
@@ -962,7 +945,8 @@ class Visor3D:
                     ang = float(np.degrees(np.arccos(cosang)))
 
                     try:
-                        ang_actor = _capture_new_props(lambda: self.plotter.add_point_labels(
+                        # ✅ FIX: Usar self._capture_new_props
+                        ang_actor = self._capture_new_props(lambda: self.plotter.add_point_labels(
                             [b],
                             [f"ang={ang:.1f}°"],
                             font_size=16,
