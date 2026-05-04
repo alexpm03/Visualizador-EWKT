@@ -8,9 +8,6 @@ def parsear_conos_keller_debug(texto):
     """
     Convierte el TEXT de la columna keller a:
     vértice, eje, ángulo (theta)
-
-    Entrada ejemplo:
-    (geom_wkb,f,vertex_wkb,unit_wkb,theta)
     """
 
     if texto is None:

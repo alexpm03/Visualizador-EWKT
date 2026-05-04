@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 
-class AnglesDialog(QDialog):
+class tablaAngulos(QDialog):
     def __init__(self, main_window, parent=None):
         super().__init__(parent)
         self.main_window = main_window
@@ -54,20 +54,20 @@ class AnglesDialog(QDialog):
         close_box.accepted.connect(self.close)
         root.addWidget(close_box)
 
-        self.btn_refresh.clicked.connect(self.refresh)
-        self.btn_center.clicked.connect(self.center_selected)
-        self.btn_delete.clicked.connect(self.delete_selected)
+        self.btn_refresh.clicked.connect(self.refrescar)
+        self.btn_center.clicked.connect(self.centro_seleccionado)
+        self.btn_delete.clicked.connect(self.eliminar_seleccionado)
 
-        self.refresh()
+        self.refrescar()
 
-    def _current_layer_index(self) -> int | None:
+    def indice_capa_actual(self) -> int | None:
         idx = self.main_window.lista_capas.currentRow()
         if idx is None or idx < 0 or idx >= len(self.main_window.visor.capas):
             return None
         return idx
 
-    def refresh(self):
-        layer_index = self._current_layer_index()
+    def refrescar(self):
+        layer_index = self.indice_capa_actual()
         if layer_index is None:
             self.lbl_context.setText("Selecciona una capa para ver sus ángulos.")
             self.table.setRowCount(0)
@@ -83,30 +83,30 @@ class AnglesDialog(QDialog):
             self.table.setItem(r, 3, QTableWidgetItem(f"{float(ang['angle']):.2f}"))
         self.table.resizeColumnsToContents()
 
-    def center_selected(self):
-        layer_index = self._current_layer_index()
-        if layer_index is None:
+    def centro_seleccionado(self):
+        indice_capa = self.indice_capa_actual()
+        if indice_capa is None:
             return
         row = self.table.currentRow()
         if row < 0:
             return
-        angles = self.main_window.visor.list_angles(layer_index)
-        if row >= len(angles):
+        angulos = self.main_window.visor.list_angles(indice_capa)
+        if row >= len(angulos):
             return
-        b = int(angles[row]["b"])
-        pts = self.main_window.visor.get_inspection_points_for_layer(layer_index)
-        if 0 <= b < len(pts):
-            self.main_window.visor.zoom_to_point(pts[b])
+        b = int(angulos[row]["b"])
+        puntos = self.main_window.visor.get_inspection_points_for_layer(indice_capa)
+        if 0 <= b < len(puntos):
+            self.main_window.visor.zoom_to_point(puntos[b])
 
-    def delete_selected(self):
-        layer_index = self._current_layer_index()
-        if layer_index is None:
+    def eliminar_seleccionado(self):
+        indice_capa = self.indice_capa_actual()
+        if indice_capa is None:
             return
         row = self.table.currentRow()
         if row < 0:
             return
-        ok = self.main_window.visor.delete_angle(layer_index, row)
+        ok = self.main_window.visor.delete_angle(indice_capa, row)
         if not ok:
             QMessageBox.information(self, "Ángulos", "No se pudo borrar el ángulo seleccionado.")
-        self.refresh()
+        self.refrescar()
 

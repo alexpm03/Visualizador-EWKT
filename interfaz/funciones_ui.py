@@ -12,9 +12,7 @@ class FuncionesUI:
         self._last_x = 0
         self._last_z = 0
 
-    # =========================
-    # CAPAS
-    # =========================
+    
     def capa_seleccionada(self):
         index = self.lista_capas.currentRow()
         if index < 0:
@@ -47,9 +45,7 @@ class FuncionesUI:
             self.visor.borrar_capa(0)
         self.lista_capas.clear()
 
-    # =========================
-    # VISOR
-    # =========================
+    
     def cambiar_opacidad(self, valor):
         index = self.capa_seleccionada()
         if index is not None:
@@ -63,9 +59,7 @@ class FuncionesUI:
     def filtrar_rayos(self, directo, reflejado, difractado):
         self.visor.filtrar_rayos(directo, reflejado, difractado)
 
-    # =========================
-    # CÁMARA
-    # =========================
+   
     def actualizar_cam_x(self, plotter, valor):
         cam = plotter.camera
         dx = valor / 10 - self._last_x

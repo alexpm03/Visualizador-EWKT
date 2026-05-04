@@ -3,7 +3,9 @@ import pyvista as pv
 
 
 def clasificar_rayo(puntos):
-    """Clasifica un rayo según el número de puntos"""
+    """
+    Clasifica un rayo según el número de puntos
+    """
     if len(puntos) == 2:
         return "directo"
     elif len(puntos) == 3:
@@ -12,7 +14,9 @@ def clasificar_rayo(puntos):
 
 
 def crear_mesh_lineas(lista_rayos):
-    """Agrupa múltiples rayos en un único PolyData"""
+    """
+    Agrupa múltiples rayos en un único PolyData
+    """
     if not lista_rayos:
         return None
 

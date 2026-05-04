@@ -22,13 +22,13 @@ from core.conexionBD import (
     cerrar_bd,
     conectar_bd_config,
     guardar_db_config,
-    get_db_active_profile,
+    get_db_perfil_activo,
     cargar_db_config,
 )
 from core.historial_sql import HistorialConsultas
 from visualizacion.visor3D import Visor3D
 from interfaz.funciones_ui import FuncionesUI
-from interfaz.db_dialogs import DbConfigDialog, DbSchemaDialog
+from interfaz.ventanaBDD import configVentanaBD, esquemaBDD
 # (ángulos) ahora se muestran en un dock lateral
 
 
@@ -650,7 +650,7 @@ class MainWindow(QMainWindow):
         self._update_db_status()
 
     def on_db_config(self):
-        dialog = DbConfigDialog(self)
+        dialog = configVentanaBD(self)
         dialog.connection_applied.connect(self._apply_db_config)
         dialog.setAttribute(Qt.WA_DeleteOnClose, True)
         self._db_config_dialog = dialog
@@ -683,7 +683,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Aviso", "No hay conexión activa a la base de datos.")
             return
 
-        dialog = DbSchemaDialog(self.conn, sql_target=self.sql_input, parent=self)
+        dialog = esquemaBDD(self.conn, sql_target=self.sql_input, parent=self)
         dialog.setAttribute(Qt.WA_DeleteOnClose, True)
         self._db_schema_dialog = dialog
         dialog.show()
@@ -694,7 +694,7 @@ class MainWindow(QMainWindow):
         except Exception:
             cfg = {}
 
-        active = get_db_active_profile()
+        active = get_db_perfil_activo()
         host = cfg.get("host", "?")
         port = cfg.get("port", "?")
         db = cfg.get("dbname", "?")
@@ -875,9 +875,9 @@ class MainWindow(QMainWindow):
         if index < 0 or index >= len(self.visor.capas):
             self.actualizar_detalles_capa(None)
             self.actualizar_detalles_puntos(None)
-            self.visor.set_active_layer(None)
+            self.visor.set_capa_activa(None)
             return
-        self.visor.set_active_layer(index)
+        self.visor.set_capa_activa(index)
         self.actualizar_detalles_capa(index)
         self.actualizar_detalles_puntos(index)
         self.statusBar().showMessage(f"Capa seleccionada: {index + 1}", 2000)
@@ -1122,7 +1122,7 @@ class MainWindow(QMainWindow):
         pts = self.visor.get_inspection_points_for_layer(layer_index)
         if row >= len(pts):
             return
-        self.visor.zoom_to_point(pts[row])
+        self.visor.zoom_en_punto(pts[row])
 
     def on_add_union(self):
         layer_index = self.lista_capas.currentRow()
@@ -1238,7 +1238,7 @@ class MainWindow(QMainWindow):
             return
 
         self.lbl_angulos_context.setText(f"Capa seleccionada: {index + 1}")
-        angles = self.visor.list_angles(index)
+        angles = self.visor.lista_angulos(index)
         self.detalles_angulos_table.setRowCount(len(angles))
         for r, ang in enumerate(angles):
             self.detalles_angulos_table.setItem(r, 0, QTableWidgetItem(str(int(ang["a"]) + 1)))
@@ -1256,13 +1256,13 @@ class MainWindow(QMainWindow):
         row = self.detalles_angulos_table.currentRow()
         if row < 0:
             return
-        angles = self.visor.list_angles(layer_index)
+        angles = self.visor.lista_angulos(layer_index)
         if row >= len(angles):
             return
         b = int(angles[row]["b"])
         pts = self.visor.get_inspection_points_for_layer(layer_index)
         if 0 <= b < len(pts):
-            self.visor.zoom_to_point(pts[b])
+            self.visor.zoom_en_punto(pts[b])
 
     def on_borrar_angulo(self):
         layer_index = self.lista_capas.currentRow()
@@ -1272,7 +1272,7 @@ class MainWindow(QMainWindow):
         if row < 0:
             QMessageBox.information(self, "Ángulos", "Selecciona un ángulo primero.")
             return
-        self.visor.delete_angle(layer_index, row)
+        self.visor.eliminar_angulo(layer_index, row)
         self.actualizar_detalles_angulos(layer_index)
 
     def actualizar_lista_historial(self):
@@ -1371,7 +1371,7 @@ class MainWindow(QMainWindow):
             self.action_modo_angulo.blockSignals(True)
             self.action_modo_angulo.setChecked(False)
             self.action_modo_angulo.blockSignals(False)
-        self.visor.set_inspection_enabled(enabled)
+        self.visor.set_modo_inspeccion(enabled)
         self.statusBar().showMessage(
             "Modo inspección activado (click izquierdo)" if enabled else "Modo inspección desactivado",
             3000
@@ -1382,14 +1382,14 @@ class MainWindow(QMainWindow):
             self.action_inspeccion.blockSignals(True)
             self.action_inspeccion.setChecked(False)
             self.action_inspeccion.blockSignals(False)
-        self.visor.set_angle_mode_enabled(enabled)
+        self.visor.set_modo_angulo(enabled)
         self.statusBar().showMessage(
             "Modo ángulo activado (3 clicks sobre puntos existentes)" if enabled else "Modo ángulo desactivado",
             3000
         )
 
     def on_limpiar_mediciones(self):
-        self.visor.clear_inspection()
+        self.visor.limpiar_inspeccion()
         self.actualizar_detalles_puntos(self.lista_capas.currentRow() if self.lista_capas.currentRow() >= 0 else None)
         self.statusBar().showMessage("Mediciones limpiadas", 2000)
         self.actualizar_detalles_angulos(self.lista_capas.currentRow() if self.lista_capas.currentRow() >= 0 else None)

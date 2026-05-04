@@ -1,5 +1,9 @@
 [
   {
+    "sql": "SELECT geom FROM facets;",
+    "timestamp": "2026-05-04 11:14:28"
+  },
+  {
     "sql": "SELECT * FROM public.final_rayos LIMIT 500",
     "timestamp": "2026-05-02 19:06:05"
   },
@@ -194,9 +198,5 @@
   {
     "sql": "SELECT ventana_text FROM ventanas_reflexion_raw;",
     "timestamp": "2026-04-16 09:54:14"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
-    "timestamp": "2026-04-16 09:54:02"
   }
 ]

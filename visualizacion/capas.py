@@ -5,9 +5,7 @@ class Capa:
     def __init__(self, tipo, actores, sql=None, metadata=None):
         """
         tipo: 'POLYGON', 'POINT', 'LINESTRING'
-        actores:
-            - actor (para POLYGON / POINT)
-            - dict {'directo': actor, 'reflejado': actor, 'difractado': actor}
+        
         """
         self.tipo = tipo
         self.sql = sql
@@ -16,9 +14,7 @@ class Capa:
         self.visible = True
         self.opacidad = 1.0
 
-    # -------------------------
-    # Visibilidad
-    # -------------------------
+
     def set_visible(self, visible: bool):
         self.visible = visible
 
@@ -32,9 +28,6 @@ class Capa:
     def toggle_visible(self):
         self.set_visible(not self.visible)
 
-    # -------------------------
-    # Opacidad
-    # -------------------------
     def set_opacidad(self, opacidad: float):
         self.opacidad = opacidad
 
@@ -45,9 +38,7 @@ class Capa:
         else:
             self.actores.GetProperty().SetOpacity(opacidad)
 
-    # -------------------------
-    # Color
-    # -------------------------
+    
     def set_color(self, color: QColor):
         r = color.red() / 255
         g = color.green() / 255
@@ -60,10 +51,8 @@ class Capa:
         else:
             self.actores.GetProperty().SetColor(r, g, b)
 
-    # -------------------------
-    # Eliminar
-    # -------------------------
-    def remove(self, plotter):
+    
+    def eliminar(self, plotter):
         if self.tipo == "LINESTRING":
             for actor in self.actores.values():
                 if actor:

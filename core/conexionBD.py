@@ -32,38 +32,38 @@ def guardar_config_json(data: dict):
 
 
 def listar_db_profiles() -> dict:
-    data = cargar_config_json()
-    perfiles = data.get("database_profiles", {})
+    dato = cargar_config_json()
+    perfiles = dato.get("database_profiles", {})
     return perfiles if isinstance(perfiles, dict) else {}
 
 
-def get_db_active_profile():
-    data = cargar_config_json()
-    nombre = data.get("database_active_profile")
+def get_db_perfil_activo():
+    dato = cargar_config_json()
+    nombre = dato.get("database_active_profile")
     return str(nombre) if isinstance(nombre, str) and nombre.strip() else None
 
 
-def set_db_active_profile(nombre):
-    data = cargar_config_json()
+def set_db_perfil_activo(nombre):
+    dato = cargar_config_json()
     if nombre is None or not str(nombre).strip():
-        data.pop("database_active_profile", None)
-        guardar_config_json(data)
+        dato.pop("database_active_profile", None)
+        guardar_config_json(dato)
         return
 
-    perfiles = data.get("database_profiles", {})
+    perfiles = dato.get("database_profiles", {})
     if not isinstance(perfiles, dict) or str(nombre) not in perfiles:
         raise KeyError("El perfil indicado no existe")
 
-    data["database_active_profile"] = str(nombre)
-    guardar_config_json(data)
+    dato["database_active_profile"] = str(nombre)
+    guardar_config_json(dato)
 
 
 def guardar_db_profile(nombre: str, db_config: dict, include_password: bool = False):
     if not isinstance(nombre, str) or not nombre.strip():
         raise ValueError("Nombre de perfil inválido")
 
-    data = cargar_config_json()
-    perfiles = data.get("database_profiles", {})
+    dato = cargar_config_json()
+    perfiles = dato.get("database_profiles", {})
     if not isinstance(perfiles, dict):
         perfiles = {}
 
@@ -72,32 +72,32 @@ def guardar_db_profile(nombre: str, db_config: dict, include_password: bool = Fa
         cfg.pop("password", None)
 
     perfiles[str(nombre)] = cfg
-    data["database_profiles"] = perfiles
+    dato["database_profiles"] = perfiles
 
-    if data.get("database_active_profile") == str(nombre):
-        data["database"] = cfg
+    if dato.get("database_active_profile") == str(nombre):
+        dato["database"] = cfg
 
-    guardar_config_json(data)
+    guardar_config_json(dato)
 
 
 def borrar_db_profile(nombre: str):
-    data = cargar_config_json()
-    perfiles = data.get("database_profiles", {})
+    dato = cargar_config_json()
+    perfiles = dato.get("database_profiles", {})
     if not isinstance(perfiles, dict):
         return
 
     perfiles.pop(str(nombre), None)
-    data["database_profiles"] = perfiles
-    if data.get("database_active_profile") == str(nombre):
-        data.pop("database_active_profile", None)
-    guardar_config_json(data)
+    dato["database_profiles"] = perfiles
+    if dato.get("database_active_profile") == str(nombre):
+        dato.pop("database_active_profile", None)
+    guardar_config_json(dato)
 
-
-def cargar_db_config():
-    """
+"""
     Carga la configuración de conexión desde config.json.
     Si no existe o es inválido, usa valores por defecto.
     """
+def cargar_db_config():
+    
     data = cargar_config_json()
     if not data:
         return dict(DEFAULT_DB_CONFIG)
@@ -120,35 +120,30 @@ def cargar_db_config():
     config.update({k: v for k, v in db_config.items() if v not in (None, "")})
     return config
 
-
-def guardar_db_config(db_config: dict):
-    """
+"""
     Guarda la configuración de conexión en config.json (sección 'database').
     Mantiene cualquier otra clave del JSON.
     """
+def guardar_db_config(db_config: dict):
+    
     data = cargar_config_json()
     data["database"] = dict(db_config)
     guardar_config_json(data)
 
 
 def conectar_bd_config(db_config: dict):
-    """
-    Conecta usando un diccionario con claves psycopg2 (host, port, user, password, dbname).
-    """
+    
     try:
         conn = psycopg2.connect(**db_config)
         return conn
     except Exception as e:
         raise ConnectionError(f"No se pudo conectar a la BD: {e}")
 
-
-# -------------------------
-# Función para conectarse
-# -------------------------
+"""
+Funcion para conectarse 
+"""
 def conectar_bd():
-    """
-    Devuelve una conexión activa a la base de datos.
-    """
+
     try:
         conn = psycopg2.connect(**cargar_db_config())
         return conn
@@ -157,9 +152,9 @@ def conectar_bd():
 
 
 
-# -------------------------
-# Función para cerrar la conexión
-# -------------------------
+"""
+funcion para cerrar conexion
+"""
 def cerrar_bd(conn):
     if conn:
         conn.close()

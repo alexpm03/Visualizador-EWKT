@@ -5,11 +5,24 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class ColumnInfo:
-    name: str
-    data_type: str
-    is_nullable: bool
+    nombre: str
+    tipo: str
+    nullable: bool
     is_pk: bool = False
     fk_ref: str | None = None
+
+    # Compat: nombres antiguos/alternativos usados por otras vistas (db_dialogs, etc.)
+    @property
+    def name(self) -> str:  # pragma: no cover
+        return self.nombre
+
+    @property
+    def data_type(self) -> str:  # pragma: no cover
+        return self.tipo
+
+    @property
+    def is_nullable(self) -> bool:  # pragma: no cover
+        return self.nullable
 
 
 def listar_schemas(conn) -> list[str]:
@@ -56,13 +69,13 @@ def listar_columnas(conn, table: str, schema: str = "public") -> list[ColumnInfo
             (schema, table),
         )
         columnas: list[ColumnInfo] = []
-        for name, data_type, is_nullable in cursor.fetchall():
-            col_name = str(name)
+        for nombre, tipo, nullable in cursor.fetchall():
+            col_name = str(nombre)
             columnas.append(
                 ColumnInfo(
-                    name=col_name,
-                    data_type=str(data_type),
-                    is_nullable=str(is_nullable).upper() == "YES",
+                    nombre=col_name,
+                    tipo=str(tipo),
+                    nullable=str(nullable).upper() == "YES",
                     is_pk=col_name in pk_cols,
                     fk_ref=fk_map.get(col_name),
                 )

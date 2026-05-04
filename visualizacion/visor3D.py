@@ -57,7 +57,7 @@ class Visor3D:
             use_actor=True
         )
 
-    def _register_layer_actors(self, layer_index):
+    def registrar_actores_capa(self, layer_index):
         if layer_index < 0 or layer_index >= len(self.capas):
             return
         capa = self.capas[layer_index]
@@ -69,7 +69,7 @@ class Visor3D:
             if capa.actores:
                 self._actor_to_layer[capa.actores] = layer_index
 
-    def _find_layer_by_actor(self, actor):
+    def capa_por_actor(self, actor):
         if actor in self._actor_to_layer:
             return self._actor_to_layer[actor]
 
@@ -84,7 +84,7 @@ class Visor3D:
                     return idx
         return None
 
-    def set_active_layer(self, index):
+    def set_capa_activa(self, index):
         if index is None:
             self.active_layer_index = None
             return
@@ -94,16 +94,15 @@ class Visor3D:
         self.active_layer_index = int(index)
 
 
-    def set_inspection_enabled(self, enabled: bool):
+    def set_modo_inspeccion(self, enabled: bool):
         enabled = bool(enabled)
         if enabled == self.inspection_enabled:
             return
         if enabled and self.angle_mode_enabled:
-            self.set_angle_mode_enabled(False)
+            self.set_modo_angulo(False)
 
         self.plotter.disable_picking()
         if enabled:
-            # Only point picking while inspecting. This avoids conflicts with other pickers.
             self.plotter.enable_point_picking(
                 callback=self._callback_inspect_point,
                 tolerance=0.008,
@@ -114,7 +113,6 @@ class Visor3D:
                 use_picker=True,
             )
         else:
-            # Restore actor info (right click) when exiting inspection mode.
             self.plotter.enable_mesh_picking(
                 callback=self._callback_actor,
                 left_clicking=False,
@@ -124,20 +122,20 @@ class Visor3D:
             )
 
         self.inspection_enabled = enabled
-    def set_angle_mode_enabled(self, enabled: bool):
+    def set_modo_angulo(self, enabled: bool):
         enabled = bool(enabled)
         if enabled == self.angle_mode_enabled:
             return
 
         if enabled and self.inspection_enabled:
-            self.set_inspection_enabled(False)
+            self.set_modo_inspeccion(False)
 
         self._angle_pending = []
         self.plotter.disable_picking()
 
         if enabled:
             self.plotter.enable_point_picking(
-                callback=self._callback_angle_pick,
+                callback=self.callback_angulo_seleccionado,
                 tolerance=0.008,
                 left_clicking=True,
                 show_message=False,
@@ -156,7 +154,7 @@ class Visor3D:
 
         self.angle_mode_enabled = enabled
 
-    def _layer_adjacency(self, layer_index):
+    def capa_adyacente(self, layer_index):
         pts = self.get_inspection_points_for_layer(layer_index)
         segs = self.get_inspection_segments_for_layer(layer_index)
         n = len(pts)
@@ -175,7 +173,7 @@ class Visor3D:
                 adj[b].append(a)        
         return adj
 
-    def _has_path(self, adj, start, goal):
+    def existe_camino(self, adj, start, goal):
         if start == goal:
             return True
         seen = set([start])
@@ -190,7 +188,7 @@ class Visor3D:
                     stack.append(nxt)
         return False
 
-    def _nearest_existing_point_index(self, layer_index, pt):
+    def indice_punto_mas_cercano(self, layer_index, pt):
         pts = self.get_inspection_points_for_layer(layer_index)
         if not pts:
             return None
@@ -201,7 +199,7 @@ class Visor3D:
             return min_idx
         return None
 
-    def _callback_angle_pick(self, picked_point, picker=None):
+    def callback_angulo_seleccionado(self, picked_point, picker=None):
         if picked_point is None:
             return
 
@@ -211,12 +209,11 @@ class Visor3D:
 
         pt = np.array(picked_point, dtype=float)
         layer = self.active_layer_index
-        idx = self._nearest_existing_point_index(layer, pt)
+        idx = self.indice_punto_mas_cercano(layer, pt)
         if idx is None:
             self._log("ÁNGULO\nNo hay un punto existente cerca del click.")
             return
 
-        # Avoid duplicate consecutive selections
         if self._angle_pending and self._angle_pending[-1]["layer"] == layer and self._angle_pending[-1]["point_index"] == idx:
             return
 
@@ -231,17 +228,16 @@ class Visor3D:
         c = self._angle_pending[2]["point_index"]
         self._angle_pending = []
 
-        ok, msg = self.create_angle(layer, a, b, c)
+        ok, msg = self.crear_angulo(layer, a, b, c)
         if not ok:
             self._log(f"ÁNGULO\n{msg}")
         else:
             self._log(f"ÁNGULO\n{msg}")
 
-    def list_angles(self, layer_index):
+    def lista_angulos(self, layer_index):
         return list(self._angles_by_layer.get(layer_index, []))
 
-    def delete_angle(self, layer_index, angle_index):
-        """Elimina un ángulo específico de forma segura"""
+    def eliminar_angulo(self, layer_index, angle_index):
         angles = self._angles_by_layer.get(layer_index, [])
         if angle_index < 0 or angle_index >= len(angles):
             return False
@@ -249,14 +245,12 @@ class Visor3D:
         angles.pop(angle_index)
         self._angles_by_layer[layer_index] = angles
         
-        # Reconstruye visualización
-        self._rebuild_angles_overlay()
+        self.reconstruir_visualizacion_angulos()
         self.plotter.render()
         return True
  
-    def _rebuild_angles_overlay(self):
-        """Reconstruye ángulos con validación robusta de índices"""
-        # Limpia actores de ángulos
+    def reconstruir_visualizacion_angulos(self):
+        
         for actor in list(self._angle_actors):
             try:
                 self.plotter.remove_actor(actor, render=False)
@@ -267,7 +261,7 @@ class Visor3D:
                     pass
         self._angle_actors.clear()
     
-        # Reconstruye cada ángulo
+        
         for layer_index, angles in self._angles_by_layer.items():
             pts = self.get_inspection_points_for_layer(layer_index)
             n_pts = len(pts)
@@ -275,12 +269,11 @@ class Visor3D:
             if not pts:
                 continue
             
-            # Filtra ángulos inválidos en vivo
+            
             valid_angles = []
             for ang in angles:
                 a, b, c = ang["a"], ang["b"], ang["c"]
                 
-                # ✅ VALIDACIÓN: Si índices fuera de rango, salta
                 if not (0 <= a < n_pts and 0 <= b < n_pts and 0 <= c < n_pts):
                     continue
                 
@@ -289,7 +282,6 @@ class Visor3D:
                 pB = np.array(pts[b], dtype=float)
                 pC = np.array(pts[c], dtype=float)
                 
-                # Dibuja líneas del ángulo
                 try:
                     actor1 = self.plotter.add_mesh(
                         pv.Line(pB, pA),
@@ -312,7 +304,6 @@ class Visor3D:
                 except Exception as e:
                     self._debug(f"Error dibujando línea B-C: {e}")
                 
-                # Label del ángulo
                 try:
                     label_actor = _capture_new_props(lambda: self.plotter.add_point_labels(
                         [pB],
@@ -330,11 +321,8 @@ class Visor3D:
             # Actualiza lista de ángulos válidos
             self._angles_by_layer[layer_index] = valid_angles
     
-    def validate_inspection_state(self):
-        """
-        Valida que el estado interno sea consistente.
-        Útil para debugging.
-        """
+    def validar_estado_inspeccion(self):
+        
         issues = []
         
         for layer_index, angles in self._angles_by_layer.items():
@@ -355,7 +343,7 @@ class Visor3D:
         
         return issues
 
-    def create_angle(self, layer_index, a_idx, b_idx, c_idx):
+    def crear_angulo(self, layer_index, a_idx, b_idx, c_idx):
         pts = self.get_inspection_points_for_layer(layer_index)
         n = len(pts)
         if any(i < 0 or i >= n for i in (a_idx, b_idx, c_idx)):
@@ -363,8 +351,8 @@ class Visor3D:
         if b_idx in (a_idx, c_idx) or a_idx == c_idx:
             return False, "Los tres puntos deben ser distintos."
 
-        adj = self._layer_adjacency(layer_index)
-        if not self._has_path(adj, a_idx, b_idx) or not self._has_path(adj, b_idx, c_idx):
+        adj = self.capa_adyacente(layer_index)
+        if not self.existe_camino(adj, a_idx, b_idx) or not self.existe_camino(adj, b_idx, c_idx):
             return False, "No hay unión entre A-B o B-C (según segmentos activados)."
 
         a = np.array(pts[a_idx], dtype=float)
@@ -383,11 +371,11 @@ class Visor3D:
         self._angles_by_layer.setdefault(layer_index, []).append({
             "a": int(a_idx), "b": int(b_idx), "c": int(c_idx), "angle": angle
         })
-        self._rebuild_angles_overlay()
+        self.reconstruir_visualizacion_angulos()
         self.plotter.render()
         return True, f"Ángulo creado: {angle:.1f}°"
 
-    def zoom_to_point(self, pt):
+    def zoom_en_punto(self, pt):
         try:
             pt = np.array(pt, dtype=float).reshape(3,)
         except Exception:
@@ -405,23 +393,19 @@ class Visor3D:
         return True
     
 
-    def clear_inspection(self):
-        """Limpia COMPLETAMENTE todos los puntos, segmentos, ángulos y visualización"""
-
-        def _remove_any(a):
+    def limpiar_inspeccion(self):
+        
+        def eliminar_todo(a):
             if a is None:
                 return
-            # PyVista puede devolver listas/tuplas de actores (labels, etc.)
             if isinstance(a, dict):
                 for sub in list(a.values()):
-                    _remove_any(sub)
+                    eliminar_todo(sub)
                 return
             if isinstance(a, (list, tuple, set)):
                 for sub in list(a):
-                    _remove_any(sub)
+                    eliminar_todo(sub)
                 return
-            # Algunas etiquetas (add_point_labels) se renderizan como actores 2D;
-            # remove_actor no siempre los elimina completamente del renderer.
             try:
                 ren = getattr(self.plotter, "renderer", None)
                 if ren is not None:
@@ -445,12 +429,12 @@ class Visor3D:
             except Exception:
                 pass
 
-        # Limpia visualización de puntos/líneas
+      
         for actor in list(self._inspect_actors):
-            _remove_any(actor)
+            eliminar_todo(actor)
         self._inspect_actors.clear()
 
-        def _remove_prop(p):
+        def eliminar_propiedad(p):
             if p is None:
                 return
             try:
@@ -471,18 +455,16 @@ class Visor3D:
             except Exception:
                 pass
 
-        # Limpia props 2D capturados de las labels (estos suelen dejar "motas")
         for p in list(self._inspect_label_props):
-            _remove_prop(p)
+            eliminar_propiedad(p)
         self._inspect_label_props.clear()
 
-        # Limpia visualización de ángulos
         for actor in list(self._angle_actors):
-            _remove_any(actor)
+            eliminar_todo(actor)
         self._angle_actors.clear()
         self._angle_label_props.clear()
 
-        def _snapshot_props():
+        def propiedades_actuales():
             ren = getattr(self.plotter, "renderer", None)
             if ren is None:
                 return []
@@ -496,16 +478,16 @@ class Visor3D:
                 pass
             return props
 
-        def _capture_new_props(fn):
-            before = set(map(id, _snapshot_props()))
+        def capturar_propiedades_nuevas(fn):
+            before = set(map(id, propiedades_actuales()))
             result = fn()
-            for p in _snapshot_props():
+            for p in propiedades_actuales():
                 if id(p) not in before:
                     self._angle_label_props.add(p)
             return result
 
         for p in list(self._angle_label_props):
-            _remove_prop(p)
+            eliminar_propiedad(p)
         self._angle_label_props.clear()
 
         # Limpia estado
@@ -520,7 +502,7 @@ class Visor3D:
         # Fuerza overlay vacío para evitar actores residuales no trackeados
         try:
             self._rebuild_inspection_overlay()
-            self._rebuild_angles_overlay()
+            self.reconstruir_visualizacion_angulos()
         except Exception:
             pass
 
@@ -556,7 +538,7 @@ class Visor3D:
             )
         elif self.angle_mode_enabled:
             self.plotter.enable_point_picking(
-                callback=self._callback_angle_pick,
+                callback=self.callback_angulo_seleccionado,
                 tolerance=0.008,
                 left_clicking=True,
                 show_message=False,
@@ -586,7 +568,7 @@ class Visor3D:
         
         # Reconstruye visualización completa
         self._rebuild_inspection_overlay()
-        self._rebuild_angles_overlay()
+        self.reconstruir_visualizacion_angulos()
         self.plotter.render()
 
     def set_inspection_colors(self, point_color=None, line_color=None):
@@ -723,7 +705,7 @@ class Visor3D:
         
         # Reconstruye visualización
         self._rebuild_inspection_overlay()
-        self._rebuild_angles_overlay()
+        self.reconstruir_visualizacion_angulos()
         self.plotter.render()
         return True
  
@@ -1005,7 +987,7 @@ class Visor3D:
                 actor = None
         if actor is None:
             actor = getattr(self.plotter, "picked_actor", None)
-        layer_index = self._find_layer_by_actor(actor) if actor is not None else None
+        layer_index = self.capa_por_actor(actor) if actor is not None else None
 
         # If clicking near an existing inspection point (any layer), delete it.
         eps = self._inspection_eps()
@@ -1329,7 +1311,7 @@ class Visor3D:
                         }
                         self.actor_info[actor] = metadata
                         self.capas.append(Capa("CONE", actor, sql_query, metadata=metadata))
-                        self._register_layer_actors(len(self.capas) - 1)
+                        self.registrar_actores_capa(len(self.capas) - 1)
                 except Exception:
                     print("❌ ERROR uniendo todos los conos")
                     if self.debug_3d:
@@ -1365,7 +1347,7 @@ class Visor3D:
                     "Total": sum(len(lista) for lista in prepared["rayos"].values()),
                 }
                 self.capas.append(Capa("LINESTRING", actores_rayos, sql_query, metadata=metadata))
-                self._register_layer_actors(len(self.capas) - 1)
+                self.registrar_actores_capa(len(self.capas) - 1)
 
             if prepared["polys"]:
                 try:
@@ -1381,7 +1363,7 @@ class Visor3D:
                         }
                         self.actor_info[actor] = metadata
                         self.capas.append(Capa("POLYGON", actor, sql_query, metadata=metadata))
-                        self._register_layer_actors(len(self.capas) - 1)
+                        self.registrar_actores_capa(len(self.capas) - 1)
                 except Exception:
                     print("❌ ERROR creando polígonos")
                     if self.debug_3d:
@@ -1404,7 +1386,7 @@ class Visor3D:
                         }
                         self.actor_info[actor] = metadata
                         self.capas.append(Capa("POINT", actor, sql_query, metadata=metadata))
-                        self._register_layer_actors(len(self.capas) - 1)
+                        self.registrar_actores_capa(len(self.capas) - 1)
                 except Exception:
                     print("❌ ERROR creando puntos")
                     if self.debug_3d:

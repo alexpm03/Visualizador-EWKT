@@ -32,18 +32,18 @@ from core.conexionBD import (
     cargar_config_json,
     cargar_db_config,
     conectar_bd_config,
-    get_db_active_profile,
+    get_db_perfil_activo,
     guardar_config_json,
     guardar_db_config,
     guardar_db_profile,
     listar_db_profiles,
-    set_db_active_profile,
+    set_db_perfil_activo,
 )
 from core.schema_introspect import listar_columnas, listar_schemas, listar_tablas
 
 
 @dataclass
-class DbConfig:
+class configBD:
     host: str
     port: int
     user: str
@@ -60,8 +60,8 @@ class DbConfig:
         }
 
 
-class DbConfigDialog(QDialog):
-    connection_applied = Signal(object)  # DbConfig
+class configVentanaBD(QDialog):
+    connection_applied = Signal(object)  # configBD
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -80,9 +80,9 @@ class DbConfigDialog(QDialog):
         self.tabs.addTab(self._tab_profiles, "Perfiles")
 
         self._build_connection_tab()
-        self._build_profiles_tab()
+        self.creacion_perfiles()
 
-        self._set_status_line()
+        self.get_estado()
 
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
@@ -123,15 +123,15 @@ class DbConfigDialog(QDialog):
         row = QHBoxLayout()
         self.btn_test = QPushButton("Probar conexión")
         self.btn_apply = QPushButton("Guardar y conectar")
-        self.btn_test.clicked.connect(self._on_test)
-        self.btn_apply.clicked.connect(self._on_apply)
+        self.btn_test.clicked.connect(self.test_conexion)
+        self.btn_apply.clicked.connect(self.aplicar_conexion)
         row.addStretch(1)
         row.addWidget(self.btn_test)
         row.addWidget(self.btn_apply)
         layout.addLayout(row)
         layout.addStretch(1)
 
-    def _build_profiles_tab(self):
+    def creacion_perfiles(self):
         layout = QHBoxLayout(self._tab_profiles)
 
         left = QVBoxLayout()
@@ -172,25 +172,25 @@ class DbConfigDialog(QDialog):
         right.addWidget(self.txt_notes, 1)
         layout.addLayout(right, 1)
 
-        self.btn_profile_add.clicked.connect(self._on_profile_add)
-        self.btn_profile_rename.clicked.connect(self._on_profile_rename)
-        self.btn_profile_delete.clicked.connect(self._on_profile_delete)
-        self.btn_profile_load.clicked.connect(self._on_profile_load)
-        self.btn_profile_save.clicked.connect(self._on_profile_save_from_fields)
-        self.btn_profile_activate.clicked.connect(self._on_profile_activate)
+        self.btn_profile_add.clicked.connect(self.add_perfil)
+        self.btn_profile_rename.clicked.connect(self.renombrar_perfil)
+        self.btn_profile_delete.clicked.connect(self.eliminar_perfil)
+        self.btn_profile_load.clicked.connect(self.cargar_perfil)
+        self.btn_profile_save.clicked.connect(self.guardar_perfil)
+        self.btn_profile_activate.clicked.connect(self.activar_perfil)
 
-        self._refresh_profiles()
+        self.refrescar_perfiles()
 
-    def _set_status_line(self):
-        active = get_db_active_profile()
+    def get_estado(self):
+        active = get_db_perfil_activo()
         if active:
             self.lbl_status.setText(f"Perfil activo: {active}")
         else:
             self.lbl_status.setText("Perfil activo: (ninguno)  |  Usando sección 'database' de config.json")
 
-    def _refresh_profiles(self):
+    def refrescar_perfiles(self):
         perfiles = listar_db_profiles()
-        active = get_db_active_profile()
+        active = get_db_perfil_activo()
         self.list_profiles.clear()
         for name in sorted(perfiles.keys()):
             self.list_profiles.addItem(name)
@@ -199,8 +199,8 @@ class DbConfigDialog(QDialog):
             if matches:
                 self.list_profiles.setCurrentItem(matches[0])
 
-    def get_config(self) -> DbConfig:
-        return DbConfig(
+    def get_config(self) -> configBD:
+        return configBD(
             host=self.txt_host.text().strip(),
             port=int(self.spin_port.value()),
             user=self.txt_user.text().strip(),
@@ -208,15 +208,15 @@ class DbConfigDialog(QDialog):
             dbname=self.txt_dbname.text().strip(),
         )
 
-    def _validate_basic(self, config: DbConfig) -> bool:
+    def comporbar_campos(self, config: configBD) -> bool:
         if not config.host or not config.user or not config.dbname:
             QMessageBox.warning(self, "Aviso", "Host, Usuario y Base de datos son obligatorios.")
             return False
         return True
 
-    def _on_test(self):
+    def test_conexion(self):
         config = self.get_config()
-        if not self._validate_basic(config):
+        if not self.comporbar_campos(config):
             return
 
         try:
@@ -227,9 +227,9 @@ class DbConfigDialog(QDialog):
             return
         QMessageBox.information(self, "OK", "Conexión correcta.")
 
-    def _on_apply(self):
+    def aplicar_conexion(self):
         config = self.get_config()
-        if not self._validate_basic(config):
+        if not self.comporbar_campos(config):
             return
 
         try:
@@ -248,14 +248,14 @@ class DbConfigDialog(QDialog):
             QMessageBox.warning(self, "Aviso", f"Conectado, pero no se pudo guardar config.json:\n{exc}")
         self.connection_applied.emit(config)
         QMessageBox.information(self, "OK", "Conexión actualizada.")
-        self._refresh_profiles()
-        self._set_status_line()
+        self.refrescar_perfiles()
+        self.get_estado()
 
-    def _selected_profile_name(self) -> str | None:
+    def nombre_perfil_seleccionado(self) -> str | None:
         item = self.list_profiles.currentItem()
         return item.text() if item else None
 
-    def _on_profile_add(self):
+    def add_perfil(self):
         nombre, ok = QInputDialog.getText(self, "Nuevo perfil", "Nombre del perfil:")
         if not ok:
             return
@@ -271,10 +271,10 @@ class DbConfigDialog(QDialog):
             self.get_config().to_psycopg2_kwargs(),
             include_password=self.chk_save_password.isChecked(),
         )
-        self._refresh_profiles()
+        self.refrescar_perfiles()
 
-    def _on_profile_rename(self):
-        nombre = self._selected_profile_name()
+    def renombrar_perfil(self):
+        nombre = self.nombre_perfil_seleccionado()
         if not nombre:
             QMessageBox.warning(self, "Aviso", "Selecciona un perfil.")
             return
@@ -302,20 +302,20 @@ class DbConfigDialog(QDialog):
                 data["database"] = dict(profiles[nuevo])
 
         guardar_config_json(data)
-        self._refresh_profiles()
-        self._set_status_line()
+        self.refrescar_perfiles()
+        self.get_estado()
 
-    def _on_profile_delete(self):
-        nombre = self._selected_profile_name()
+    def eliminar_perfil(self):
+        nombre = self.nombre_perfil_seleccionado()
         if not nombre:
             QMessageBox.warning(self, "Aviso", "Selecciona un perfil.")
             return
         borrar_db_profile(nombre)
-        self._refresh_profiles()
-        self._set_status_line()
+        self.refrescar_perfiles()
+        self.get_estado()
 
-    def _on_profile_load(self):
-        nombre = self._selected_profile_name()
+    def cargar_perfil(self):
+        nombre = self.nombre_perfil_seleccionado()
         if not nombre:
             QMessageBox.warning(self, "Aviso", "Selecciona un perfil.")
             return
@@ -330,8 +330,8 @@ class DbConfigDialog(QDialog):
         self.txt_dbname.setText(str(cfg.get("dbname", "")))
         self.tabs.setCurrentWidget(self._tab_connection)
 
-    def _on_profile_save_from_fields(self):
-        nombre = self._selected_profile_name()
+    def guardar_perfil(self):
+        nombre = self.nombre_perfil_seleccionado()
         if not nombre:
             nombre, ok = QInputDialog.getText(self, "Guardar perfil", "Nombre del perfil:")
             if not ok:
@@ -341,10 +341,10 @@ class DbConfigDialog(QDialog):
                 return
         cfg = self.get_config().to_psycopg2_kwargs()
         guardar_db_profile(nombre, cfg, include_password=self.chk_save_password.isChecked())
-        self._refresh_profiles()
+        self.refrescar_perfiles()
 
-    def _on_profile_activate(self):
-        nombre = self._selected_profile_name()
+    def activar_perfil(self):
+        nombre = self.nombre_perfil_seleccionado()
         if not nombre:
             QMessageBox.warning(self, "Aviso", "Selecciona un perfil.")
             return
@@ -373,11 +373,11 @@ class DbConfigDialog(QDialog):
             return
 
         try:
-            set_db_active_profile(nombre)
+            set_db_perfil_activo(nombre)
         except Exception:
             pass
 
-        # Mantener 'database' sincronizado con el perfil activo (sin password si no se quiere persistir).
+       
         cfg_to_save = dict(cfg)
         if not self.chk_save_password.isChecked():
             cfg_to_save.pop("password", None)
@@ -394,11 +394,11 @@ class DbConfigDialog(QDialog):
 
         self.connection_applied.emit(self.get_config())
         QMessageBox.information(self, "OK", f"Perfil activado: {nombre}")
-        self._refresh_profiles()
-        self._set_status_line()
+        self.refrescar_perfiles()
+        self.get_estado()
 
 
-class DbSchemaDialog(QDialog):
+class esquemaBDD(QDialog):
     def __init__(self, conn, sql_target: QTextEdit | None = None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Esquema de Base de Datos (tablas y atributos)")
@@ -415,10 +415,10 @@ class DbSchemaDialog(QDialog):
         top = QHBoxLayout()
         self.cmb_schema = QComboBox()
         self.cmb_schema.setEditable(False)
-        self.cmb_schema.currentTextChanged.connect(self._on_schema_changed)
+        self.cmb_schema.currentTextChanged.connect(self.actualizacion_esquema)
         self.txt_filter = QLineEdit()
         self.txt_filter.setPlaceholderText("Filtrar tablas...")
-        self.txt_filter.textChanged.connect(self._apply_filter)
+        self.txt_filter.textChanged.connect(self.aplicar_filtro)
         self.btn_refresh = QPushButton("Actualizar")
         self.btn_refresh.clicked.connect(self.refresh)
         top.addWidget(QLabel("Schema"))
@@ -432,7 +432,7 @@ class DbSchemaDialog(QDialog):
         left = QVBoxLayout()
         left.addWidget(QLabel("Tablas"))
         self.list_tables = QListWidget()
-        self.list_tables.currentTextChanged.connect(self._on_table_selected)
+        self.list_tables.currentTextChanged.connect(self.tabla_seleccionada)
         left.addWidget(self.list_tables, 1)
         body.addLayout(left, 1)
 
@@ -472,13 +472,13 @@ class DbSchemaDialog(QDialog):
 
         self.refresh()
 
-        self.btn_copy_table.clicked.connect(self._copy_table)
-        self.btn_copy_col.clicked.connect(self._copy_column)
-        self.btn_insert_table.clicked.connect(lambda: self._insert_text(self._current_table_name()))
-        self.btn_insert_col.clicked.connect(lambda: self._insert_text(self._current_column_name()))
-        self.btn_template_select.clicked.connect(self._insert_select_template)
-        self.btn_template_where.clicked.connect(self._insert_where_template)
-        self.btn_template_join.clicked.connect(self._insert_join_template)
+        self.btn_copy_table.clicked.connect(self.copiar_tabla)
+        self.btn_copy_col.clicked.connect(self.copiar_columna)
+        self.btn_insert_table.clicked.connect(lambda: self.set_text(self.nombre_tabla_activa()))
+        self.btn_insert_col.clicked.connect(lambda: self.set_text(self.nombre_columna_activa()))
+        self.btn_template_select.clicked.connect(self.set_plantillaSELECT)
+        self.btn_template_where.clicked.connect(self.set_plantillaWHERE)
+        self.btn_template_join.clicked.connect(self.set_plantillaJOIN)
 
     def refresh(self):
         try:
@@ -506,14 +506,14 @@ class DbSchemaDialog(QDialog):
             self.list_tables.addItem(t)
         self.list_tables.blockSignals(False)
 
-        self._apply_filter()
+        self.aplicar_filtro()
 
         if tablas:
             self.list_tables.setCurrentRow(0)
         else:
-            self._set_columns([])
+            self.set_columnas([])
 
-    def _set_columns(self, columns):
+    def set_columnas(self, columns):
         self.table_cols.setRowCount(0)
         for col in columns:
             row = self.table_cols.rowCount()
@@ -525,25 +525,25 @@ class DbSchemaDialog(QDialog):
             self.table_cols.setItem(row, 4, QTableWidgetItem(col.fk_ref or ""))
         self.table_cols.resizeColumnsToContents()
 
-    def _on_table_selected(self, table: str):
+    def tabla_seleccionada(self, table: str):
         if not table:
-            self._set_columns([])
+            self.set_columnas([])
             return
         try:
             columns = listar_columnas(self.conn, table=table, schema=self.schema)
         except Exception as exc:
             QMessageBox.critical(self, "Error", f"No se pudieron leer columnas: {exc}")
-            self._set_columns([])
+            self.set_columnas([])
             return
-        self._set_columns(columns)
+        self.set_columnas(columns)
 
-    def _on_schema_changed(self, schema: str):
+    def actualizacion_esquema(self, schema: str):
         if not schema:
             return
         self.schema = schema
         self.refresh()
 
-    def _apply_filter(self):
+    def aplicar_filtro(self):
         term = self.txt_filter.text().strip().lower()
         for i in range(self.list_tables.count()):
             item = self.list_tables.item(i)
@@ -551,18 +551,18 @@ class DbSchemaDialog(QDialog):
                 continue
             item.setHidden(bool(term) and term not in item.text().lower())
 
-    def _current_table_name(self) -> str:
+    def nombre_tabla_activa(self) -> str:
         item = self.list_tables.currentItem()
         return item.text() if item else ""
 
-    def _current_column_name(self) -> str:
+    def nombre_columna_activa(self) -> str:
         row = self.table_cols.currentRow()
         if row < 0:
             return ""
         item = self.table_cols.item(row, 0)
         return item.text() if item else ""
 
-    def _insert_text(self, text: str):
+    def set_text(self, text: str):
         if not text:
             return
         if self.sql_target is None:
@@ -574,36 +574,36 @@ class DbSchemaDialog(QDialog):
         self.sql_target.setTextCursor(cursor)
         self.sql_target.setFocus()
 
-    def _copy_table(self):
-        name = self._current_table_name()
+    def copiar_tabla(self):
+        name = self.nombre_tabla_activa()
         if not name:
             return
         QApplication.clipboard().setText(name)
 
-    def _copy_column(self):
-        name = self._current_column_name()
+    def copiar_columna(self):
+        name = self.nombre_columna_activa()
         if not name:
             return
         QApplication.clipboard().setText(name)
 
-    def _insert_select_template(self):
-        table = self._current_table_name()
+    def set_plantillaSELECT(self):
+        table = self.nombre_tabla_activa()
         if not table:
             return
         sql = f"SELECT * FROM {self.schema}.{table} LIMIT 100;"
-        self._insert_text(sql)
+        self.set_text(sql)
 
-    def _insert_where_template(self):
-        table = self._current_table_name()
-        col = self._current_column_name()
+    def set_plantillaWHERE(self):
+        table = self.nombre_tabla_activa()
+        col = self.nombre_columna_activa()
         if not table:
             return
         where = f" WHERE {col} = %s" if col else " WHERE ..."
         sql = f"SELECT * FROM {self.schema}.{table}{where} LIMIT 100;"
-        self._insert_text(sql)
+        self.set_text(sql)
 
-    def _insert_join_template(self):
-        table = self._current_table_name()
+    def set_plantillaJOIN(self):
+        table = self.nombre_tabla_activa()
         row = self.table_cols.currentRow()
         if not table or row < 0:
             return
@@ -615,7 +615,7 @@ class DbSchemaDialog(QDialog):
             QMessageBox.information(self, "JOIN", "Selecciona una columna que tenga FK.")
             return
 
-        # fk_ref esperado: schema.table(column)
+       
         ref_schema = self.schema
         ref_table = ""
         ref_col = ""
@@ -637,4 +637,4 @@ class DbSchemaDialog(QDialog):
             f"JOIN {ref_schema}.{ref_table} r ON t.{col} = r.{ref_col}\n"
             f"LIMIT 100;"
         )
-        self._insert_text(sql)
+        self.set_text(sql)
