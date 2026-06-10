@@ -1027,41 +1027,45 @@ class MainWindow(QMainWindow):
         if not path:
             return
 
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f)
-            w.writerow([
-                "row_type", "layer", "index_from", "index_to", "name_from", "name_to",
-                "x1", "y1", "z1", "x2", "y2", "z2", "dx", "dy", "dz", "d_xy", "d_3d", "enabled"
-            ])
+        try:
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow([
+                    "row_type", "layer", "index_from", "index_to", "name_from", "name_to",
+                    "x1", "y1", "z1", "x2", "y2", "z2", "dx", "dy", "dz", "d_xy", "d_3d", "enabled"
+                ])
 
-            for layer_index in range(len(self.visor.capas)):
-                pts_info = self.visor.get_inspection_points_info_for_layer(layer_index)
-                pts = [np.array(p["pt"], dtype=float) for p in pts_info]
-                segs = self.visor.get_inspection_segments_for_layer(layer_index)
+                for layer_index in range(len(self.visor.capas)):
+                    pts_info = self.visor.get_inspection_points_info_for_layer(layer_index)
+                    pts = [np.array(p["pt"], dtype=float) for p in pts_info]
+                    segs = self.visor.get_inspection_segments_for_layer(layer_index)
 
-                for i, info in enumerate(pts_info, start=1):
-                    p = np.array(info["pt"], dtype=float)
-                    w.writerow([
-                        "POINT", layer_index + 1, i, "", info.get("name") or "", "",
-                        float(p[0]), float(p[1]), float(p[2]),
-                        "", "", "", "", "", "", "", "", ""
-                    ])
+                    for i, info in enumerate(pts_info, start=1):
+                        p = np.array(info["pt"], dtype=float)
+                        w.writerow([
+                            "POINT", layer_index + 1, i, "", info.get("name") or "", "",
+                            float(p[0]), float(p[1]), float(p[2]),
+                            "", "", "", "", "", "", "", "", ""
+                        ])
 
-                for i in range(max(0, len(pts) - 1)):
-                    p1 = pts[i]
-                    p2 = pts[i + 1]
-                    vec = p2 - p1
-                    dx, dy, dz = float(vec[0]), float(vec[1]), float(vec[2])
-                    d_xy = float(np.sqrt(dx * dx + dy * dy))
-                    d_3d = float(np.sqrt(dx * dx + dy * dy + dz * dz))
-                    enabled = bool(segs[i]) if i < len(segs) else True
-                    w.writerow([
-                        "SEGMENT", layer_index + 1, i + 1, i + 2,
-                        pts_info[i].get("name") or "", pts_info[i + 1].get("name") or "",
-                        float(p1[0]), float(p1[1]), float(p1[2]),
-                        float(p2[0]), float(p2[1]), float(p2[2]),
-                        dx, dy, dz, d_xy, d_3d, int(enabled)
-                    ])
+                    for i in range(max(0, len(pts) - 1)):
+                        p1 = pts[i]
+                        p2 = pts[i + 1]
+                        vec = p2 - p1
+                        dx, dy, dz = float(vec[0]), float(vec[1]), float(vec[2])
+                        d_xy = float(np.sqrt(dx * dx + dy * dy))
+                        d_3d = float(np.sqrt(dx * dx + dy * dy + dz * dz))
+                        enabled = bool(segs[i]) if i < len(segs) else True
+                        w.writerow([
+                            "SEGMENT", layer_index + 1, i + 1, i + 2,
+                            pts_info[i].get("name") or "", pts_info[i + 1].get("name") or "",
+                            float(p1[0]), float(p1[1]), float(p1[2]),
+                            float(p2[0]), float(p2[1]), float(p2[2]),
+                            dx, dy, dz, d_xy, d_3d, int(enabled)
+                        ])
+        except Exception as exc:
+            QMessageBox.critical(self, "Exportar", f"No se pudieron exportar las mediciones:\n{exc}")
+            return
 
         QMessageBox.information(self, "Exportar", f"Mediciones exportadas a:\n{path}")
 
@@ -1080,13 +1084,17 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Exportar", "No se pudo extraer geometría de la capa.")
             return
 
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            w = csv.writer(f)
-            w.writerow(["subtype", "point_index", "x", "y", "z"])
-            for subtype, poly in items:
-                pts = np.asarray(poly.points)
-                for i, p in enumerate(pts):
-                    w.writerow([subtype, i, float(p[0]), float(p[1]), float(p[2])])
+        try:
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(["subtype", "point_index", "x", "y", "z"])
+                for subtype, poly in items:
+                    pts = np.asarray(poly.points)
+                    for i, p in enumerate(pts):
+                        w.writerow([subtype, i, float(p[0]), float(p[1]), float(p[2])])
+        except Exception as exc:
+            QMessageBox.critical(self, "Exportar", f"No se pudo exportar la capa:\n{exc}")
+            return
 
         QMessageBox.information(self, "Exportar", f"Capa exportada a:\n{path}")
 
@@ -1161,12 +1169,12 @@ class MainWindow(QMainWindow):
     def on_color_puntos_inspeccion(self):
         color = QColorDialog.getColor(parent=self)
         if color.isValid():
-            self.visor.set_inspection_colors(point_color=self._qcolor_to_pyvista(color))
+            self.visor.set_colores_inspeccion(point_color=self._qcolor_to_pyvista(color))
 
     def on_color_lineas_inspeccion(self):
         color = QColorDialog.getColor(parent=self)
         if color.isValid():
-            self.visor.set_inspection_colors(line_color=self._qcolor_to_pyvista(color))
+            self.visor.set_colores_inspeccion(line_color=self._qcolor_to_pyvista(color))
 
     def on_refrescar_puntos(self):
         index = self.lista_capas.currentRow()

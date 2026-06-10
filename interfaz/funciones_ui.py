@@ -33,7 +33,7 @@ class FuncionesUI:
                 continue
 
             item.setData(Qt.UserRole, visible)
-            # Icon is handled by the per-row LayerItemWidget; avoid duplicating it on the QListWidgetItem.
+            
 
             if index < len(self.visor.capas):
                 self.visor.capas[index].set_visible(visible)

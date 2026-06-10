@@ -7,9 +7,9 @@ class HistorialConsultas:
     def __init__(self, ruta_archivo=None, limite=50):
         self.ruta_archivo = Path(ruta_archivo or "historial_consultas.json")
         self.limite = limite
-        self._entradas = self._cargar()
+        self._entradas = self.cargar()
 
-    def _cargar(self):
+    def cargar(self):
         if not self.ruta_archivo.exists():
             return []
 
@@ -35,7 +35,7 @@ class HistorialConsultas:
                 })
         return entradas_validas[:self.limite]
 
-    def _guardar(self):
+    def guardar(self):
         with self.ruta_archivo.open("w", encoding="utf-8") as archivo:
             json.dump(self._entradas, archivo, ensure_ascii=False, indent=2)
 
@@ -55,7 +55,7 @@ class HistorialConsultas:
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         })
         self._entradas = self._entradas[:self.limite]
-        self._guardar()
+        self.guardar()
         return True
 
     def borrar(self, index):
@@ -63,9 +63,9 @@ class HistorialConsultas:
             return False
 
         self._entradas.pop(index)
-        self._guardar()
+        self.guardar()
         return True
 
     def limpiar(self):
         self._entradas = []
-        self._guardar()
+        self.guardar()

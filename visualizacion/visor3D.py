@@ -305,7 +305,7 @@ class Visor3D:
                     self._debug(f"Error dibujando línea B-C: {e}")
                 
                 try:
-                    # ✅ FIX: Usar self._capture_new_props en lugar de _capture_new_props
+                    
                     label_actor = self._capture_new_props(lambda: self.plotter.add_point_labels(
                         [pB],
                         [f"ang={float(ang['angle']):.1f}°"],
@@ -319,7 +319,6 @@ class Visor3D:
                 except Exception as e:
                     self._debug(f"Error dibujando label: {e}")
             
-            # Actualiza lista de ángulos válidos
             self._angles_by_layer[layer_index] = valid_angles
     
     def validar_estado_inspeccion(self):
@@ -476,7 +475,7 @@ class Visor3D:
         self._inspect_segments = {}
         self._inspect_extra_edges = {}
         self._angle_pending = []
-        self._angles_by_layer = {}  # ✅ FIX: limpia también los ángulos
+        self._angles_by_layer = {}  
 
         # Fuerza overlay vacío para evitar actores residuales no trackeados
         try:
@@ -535,7 +534,7 @@ class Visor3D:
             )
     
     
-    def clear_inspection_layer(self, layer_index):
+    def limpiar_medidas_inspeccion(self, layer_index):
         """Limpia puntos, segmentos, aristas extra y ángulos de una capa específica"""
         # Elimina puntos de esta capa
         self._inspect_points = [p for p in self._inspect_points if p.get("layer") != layer_index]
@@ -550,7 +549,7 @@ class Visor3D:
         self.reconstruir_visualizacion_angulos()
         self.plotter.render()
 
-    def set_inspection_colors(self, point_color=None, line_color=None):
+    def set_colores_inspeccion(self, point_color=None, line_color=None):
         if point_color is not None:
             self.inspect_point_color = point_color
         if line_color is not None:
@@ -1580,7 +1579,7 @@ class Visor3D:
     def borrar_capa(self, index):
         if index < 0 or index >= len(self.capas):
             return
-        self.capas[index].remove(self.plotter)
+        self.capas[index].eliminar(self.plotter)
         self.capas.pop(index)
         self.plotter.render()
 

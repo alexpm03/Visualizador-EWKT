@@ -1,5 +1,73 @@
 [
   {
+    "sql": "SELECT * FROM public.ventanas_reflexion_raw;",
+    "timestamp": "2026-06-10 13:32:10"
+  },
+  {
+    "sql": "SELECT * FROM public.ventanasreflexion;",
+    "timestamp": "2026-06-10 13:31:11"
+  },
+  {
+    "sql": "SELECT * FROM public.ventanas_reflexion_raw;",
+    "timestamp": "2026-06-10 13:30:10"
+  },
+  {
+    "sql": "SELECT * FROM public.rayos;",
+    "timestamp": "2026-06-10 13:29:25"
+  },
+  {
+    "sql": "SELECT * FROM conos_keller;",
+    "timestamp": "2026-06-10 13:28:51"
+  },
+  {
+    "sql": "SELECT * FROM public.facets;",
+    "timestamp": "2026-06-10 13:28:20"
+  },
+  {
+    "sql": "SELECT * FROM public.facets LIMIT 100;",
+    "timestamp": "2026-06-10 13:28:00"
+  },
+  {
+    "sql": "SELECT * FROM public.spatial_ref_sys;",
+    "timestamp": "2026-06-10 13:26:48"
+  },
+  {
+    "sql": "SELECT * FROM public.spatial_ref_sys LIMIT 100;",
+    "timestamp": "2026-06-10 13:26:22"
+  },
+  {
+    "sql": "SELECT * FROM public.conos_keller LIMIT 100;",
+    "timestamp": "2026-06-10 13:18:08"
+  },
+  {
+    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
+    "timestamp": "2026-06-10 13:08:52"
+  },
+  {
+    "sql": "SELECT * FROM final_rayos;",
+    "timestamp": "2026-06-10 13:01:46"
+  },
+  {
+    "sql": "SELECT geom FROM facets;",
+    "timestamp": "2026-06-10 13:01:31"
+  },
+  {
+    "sql": "SELECT * FROM final_rayos;",
+    "timestamp": "2026-06-10 13:01:28"
+  },
+  {
+    "sql": "SELECT * FROM public.final_rayos LIMIT 500",
+    "timestamp": "2026-06-10 12:51:32"
+  },
+  {
+    "sql": "SELECT geom FROM facets;",
+    "timestamp": "2026-06-10 12:51:31"
+  },
+  {
+    "sql": "SELECT * FROM final_rayos;",
+    "timestamp": "2026-06-10 12:41:27"
+  },
+  {
     "sql": "SELECT geom FROM facets;",
     "timestamp": "2026-05-04 11:14:28"
   },
@@ -130,73 +198,5 @@
   {
     "sql": "SELECT geom FROM facets;",
     "timestamp": "2026-04-28 11:27:35"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-24 18:34:36"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
-    "timestamp": "2026-04-24 14:36:36"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-24 14:36:09"
-  },
-  {
-    "sql": "SELECT ventana_text FROM ventanas_reflexion_raw;",
-    "timestamp": "2026-04-24 11:17:52"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
-    "timestamp": "2026-04-24 11:17:32"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-24 11:17:25"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
-    "timestamp": "2026-04-24 11:16:37"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
-    "timestamp": "2026-04-24 11:16:35"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-24 11:16:34"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
-    "timestamp": "2026-04-24 11:02:04"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 5;",
-    "timestamp": "2026-04-24 10:46:59"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
-    "timestamp": "2026-04-24 10:38:46"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
-    "timestamp": "2026-04-24 10:37:17"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
-    "timestamp": "2026-04-24 10:34:23"
-  },
-  {
-    "sql": "SELECT keller FROM conos_keller LIMIT 40;",
-    "timestamp": "2026-04-16 09:54:27"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(st_makeline) FROM final_rayos WHERE pointid BETWEEN 1 AND 400;",
-    "timestamp": "2026-04-16 09:54:20"
-  },
-  {
-    "sql": "SELECT ventana_text FROM ventanas_reflexion_raw;",
-    "timestamp": "2026-04-16 09:54:14"
   }
 ]

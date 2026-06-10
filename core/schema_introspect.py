@@ -54,8 +54,8 @@ def listar_tablas(conn, schema: str = "public") -> list[str]:
 
 
 def listar_columnas(conn, table: str, schema: str = "public") -> list[ColumnInfo]:
-    pk_cols = set(_listar_pk_columnas(conn, table=table, schema=schema))
-    fk_map = _listar_fk_mapa(conn, table=table, schema=schema)
+    pk_cols = set(listar_pk_columnas(conn, table=table, schema=schema))
+    fk_map = listar_fk_mapa(conn, table=table, schema=schema)
 
     with conn.cursor() as cursor:
         cursor.execute(
@@ -83,7 +83,7 @@ def listar_columnas(conn, table: str, schema: str = "public") -> list[ColumnInfo
         return columnas
 
 
-def _listar_pk_columnas(conn, table: str, schema: str) -> list[str]:
+def listar_pk_columnas(conn, table: str, schema: str) -> list[str]:
     with conn.cursor() as cursor:
         cursor.execute(
             """
@@ -102,7 +102,7 @@ def _listar_pk_columnas(conn, table: str, schema: str) -> list[str]:
         return [row[0] for row in cursor.fetchall()]
 
 
-def _listar_fk_mapa(conn, table: str, schema: str) -> dict[str, str]:
+def listar_fk_mapa(conn, table: str, schema: str) -> dict[str, str]:
     with conn.cursor() as cursor:
         cursor.execute(
             """

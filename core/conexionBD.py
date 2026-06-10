@@ -95,7 +95,7 @@ def borrar_db_profile(nombre: str):
 """
     Carga la configuración de conexión desde config.json.
     Si no existe o es inválido, usa valores por defecto.
-    """
+"""
 def cargar_db_config():
     
     data = cargar_config_json()

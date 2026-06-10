@@ -13,10 +13,6 @@ def dividir_nivel_superior(texto: str) -> list[str]:
     """
     Divide el contenido interno de una GEOMETRYCOLLECTION por comas,
     pero solo en el nivel superior (sin romper paréntesis internos).
-
-    Ejemplo:
-      "POINT(...),LINESTRING(...),GEOMETRYCOLLECTION(...)" ->
-      ["POINT(...)", "LINESTRING(...)", ...]
     """
 
     resultados: list[str] = []
