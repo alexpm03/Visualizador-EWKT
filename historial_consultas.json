@@ -1,5 +1,9 @@
 [
   {
+    "sql": "SELECT * FROM public.conos_keller;",
+    "timestamp": "2026-07-05 15:36:30"
+  },
+  {
     "sql": "SELECT * FROM public.facets;",
     "timestamp": "2026-06-23 15:46:21"
   },
@@ -194,9 +198,5 @@
   {
     "sql": "SELECT geom FROM facets;",
     "timestamp": "2026-04-28 11:43:46"
-  },
-  {
-    "sql": "SELECT ST_AsEWKT(geom) FROM facets;",
-    "timestamp": "2026-04-28 11:43:41"
   }
 ]
